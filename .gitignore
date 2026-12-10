@@ -1,0 +1,9 @@
+*.o
+*.dbg.o
+tinysh
+tinysh-debug
+*.pkg.tar.zst
+tinysh-*.tar.gz
+src/
+pkg/
+.dist-tmp/

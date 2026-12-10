@@ -1,0 +1,17 @@
+pkgbase = tinysh
+	pkgdesc = Lightweight fish-flavoured shell with bash-style syntax
+	pkgver = 0.2
+	pkgrel = 1
+	arch = x86_64
+	arch = aarch64
+	arch = armv7h
+	arch = i686
+	license = unknown
+	makedepends = gcc
+	makedepends = make
+	makedepends = git
+	depends = glibc
+	source = tinysh::git+https://github.com/wdsadf132456789/tinysh.git#tag=v0.2
+	sha256sums = SKIP
+
+pkgname = tinysh

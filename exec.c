@@ -1,0 +1,694 @@
+#include <errno.h>
+#include <fcntl.h>
+#include <limits.h>
+#include <signal.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/wait.h>
+#include <unistd.h>
+#include "line.h"
+#include "tinysh.h"
+
+extern char **environ;
+
+int g_last_status = 0;
+int g_exit_requested = 0;
+long g_last_bg_pid = 0;
+
+static const char *const builtins[] = {
+    "cd",
+    "pwd",
+    "exit",
+    "export",
+    "unset",
+    "history",
+    "help",
+    "wait",
+    "true",
+    "false",
+    NULL
+};
+
+int is_builtin(const char *name) {
+    if (!name)
+        return 0;
+    for (int i = 0; builtins[i]; i++) {
+        if (strcmp(name, builtins[i]) == 0)
+            return 1;
+    }
+    return 0;
+}
+
+static int valid_name(const char *s) {
+    if (!s || !(*s == '_' || (*s >= 'A' && *s <= 'Z') ||
+                (*s >= 'a' && *s <= 'z')))
+        return 0;
+    for (s++; *s; s++) {
+        if (!(*s == '_' || (*s >= 'A' && *s <= 'Z') ||
+              (*s >= 'a' && *s <= 'z') || (*s >= '0' && *s <= '9')))
+            return 0;
+    }
+    return 1;
+}
+
+static int status_from_wait(int st, int *signaled) {
+    if (signaled)
+        *signaled = 0;
+    if (WIFEXITED(st))
+        return WEXITSTATUS(st);
+    if (WIFSIGNALED(st)) {
+        if (signaled)
+            *signaled = 1;
+        return 128 + WTERMSIG(st);
+    }
+    return 1;
+}
+
+/* Background jobs are remembered so `wait` can report their real status
+   even if they finished before it was called. */
+#define MAX_BG_JOBS 64
+
+enum { BG_FREE = 0, BG_RUNNING, BG_DONE };
+
+typedef struct {
+    pid_t pid;
+    int state;
+    int status;
+} BgJob;
+
+static BgJob bg_jobs[MAX_BG_JOBS];
+
+static BgJob *bg_find(pid_t pid) {
+    for (int i = 0; i < MAX_BG_JOBS; i++) {
+        if (bg_jobs[i].state != BG_FREE && bg_jobs[i].pid == pid)
+            return &bg_jobs[i];
+    }
+    return NULL;
+}
+
+static void bg_record(pid_t pid) {
+    for (int i = 0; i < MAX_BG_JOBS; i++) {
+        if (bg_jobs[i].state == BG_FREE) {
+            bg_jobs[i].pid = pid;
+            bg_jobs[i].state = BG_RUNNING;
+            bg_jobs[i].status = 0;
+            return;
+        }
+    }
+}
+
+static void bg_mark(pid_t pid, int st) {
+    BgJob *j = bg_find(pid);
+    if (!j)
+        return;
+    j->state = BG_DONE;
+    j->status = status_from_wait(st, NULL);
+}
+
+static int bg_wait_one(BgJob *j) {
+    if (j->state == BG_DONE)
+        return j->status;
+
+    int st;
+    pid_t r;
+    do {
+        r = waitpid(j->pid, &st, 0);
+    } while (r < 0 && errno == EINTR);
+
+    if (r < 0) {
+        j->state = BG_DONE;
+        j->status = 127;
+        return 127;
+    }
+    j->state = BG_DONE;
+    j->status = status_from_wait(st, NULL);
+    return j->status;
+}
+
+/* Returns 1 and fills name/value for NAME=value, 0 if not an assignment,
+   -1 on allocation failure. */
+static int assignment_split(const char *s, char **name, const char **value) {
+    const char *eq = strchr(s, '=');
+    if (!eq || eq == s)
+        return 0;
+    size_t n = (size_t)(eq - s);
+    char *nm = malloc(n + 1);
+    if (!nm)
+        return -1;
+    memcpy(nm, s, n);
+    nm[n] = '\0';
+    if (!valid_name(nm)) {
+        free(nm);
+        return 0;
+    }
+    *name = nm;
+    *value = eq + 1;
+    return 1;
+}
+
+static int all_assignments(const Command *cmd) {
+    if (cmd->argc == 0)
+        return 0;
+    for (int i = 0; i < cmd->argc; i++) {
+        char *name = NULL;
+        const char *value = NULL;
+        int r = assignment_split(cmd->argv[i], &name, &value);
+        free(name);
+        if (r <= 0)
+            return 0;
+    }
+    return 1;
+}
+
+static int apply_assignments(const Command *cmd) {
+    int status = 0;
+    for (int i = 0; i < cmd->argc; i++) {
+        char *name = NULL;
+        const char *value = NULL;
+        int r = assignment_split(cmd->argv[i], &name, &value);
+        if (r <= 0) {
+            status = 1;
+            continue;
+        }
+        if (setenv(name, value, 1) != 0) {
+            fprintf(stderr, "tinysh: setenv: %s: %s\n", name,
+                    strerror(errno));
+            status = 1;
+        }
+        free(name);
+    }
+    return status;
+}
+
+static int builtin_wait(const Command *cmd) {
+    int status = 0;
+
+    if (cmd->argc == 1) {
+        int tracked = 0;
+        for (int i = 0; i < MAX_BG_JOBS; i++) {
+            BgJob *j = &bg_jobs[i];
+            if (j->state == BG_FREE)
+                continue;
+            tracked = 1;
+            status = bg_wait_one(j);
+            j->state = BG_FREE;
+        }
+        if (tracked)
+            return status;
+
+        int st;
+        pid_t r;
+        do {
+            r = waitpid(-1, &st, 0);
+            if (r > 0)
+                status = status_from_wait(st, NULL);
+        } while (r > 0 || (r < 0 && errno == EINTR));
+        if (r < 0 && errno != ECHILD) {
+            fprintf(stderr, "tinysh: wait: %s\n", strerror(errno));
+            return 1;
+        }
+        return status;
+    }
+
+    for (int i = 1; i < cmd->argc; i++) {
+        char *end = NULL;
+        errno = 0;
+        long v = strtol(cmd->argv[i], &end, 10);
+        if (errno != 0 || end == cmd->argv[i] || *end != '\0' || v < 0) {
+            fprintf(stderr, "tinysh: wait: %s: not a pid\n", cmd->argv[i]);
+            status = 127;
+            continue;
+        }
+
+        BgJob *j = bg_find((pid_t)v);
+        if (j) {
+            status = bg_wait_one(j);
+            j->state = BG_FREE;
+            continue;
+        }
+
+        int st;
+        pid_t r;
+        do {
+            r = waitpid((pid_t)v, &st, 0);
+        } while (r < 0 && errno == EINTR);
+        if (r < 0) {
+            fprintf(stderr, "tinysh: wait: %s: %s\n", cmd->argv[i],
+                    strerror(errno));
+            status = 127;
+        } else {
+            status = status_from_wait(st, NULL);
+        }
+    }
+    return status;
+}
+
+static int builtin_cd(const Command *cmd) {
+    if (cmd->argc > 2) {
+        fprintf(stderr, "tinysh: cd: too many arguments\n");
+        return 1;
+    }
+
+    char oldcwd[PATH_MAX];
+    int have_old = getcwd(oldcwd, sizeof oldcwd) != NULL;
+
+    const char *target;
+    int print_target = 0;
+    if (cmd->argc == 1) {
+        target = getenv("HOME");
+        if (!target) {
+            fprintf(stderr, "tinysh: cd: HOME not set\n");
+            return 1;
+        }
+    } else if (strcmp(cmd->argv[1], "-") == 0) {
+        target = getenv("OLDPWD");
+        if (!target) {
+            fprintf(stderr, "tinysh: cd: OLDPWD not set\n");
+            return 1;
+        }
+        print_target = 1;
+    } else {
+        target = cmd->argv[1];
+    }
+
+    if (chdir(target) != 0) {
+        fprintf(stderr, "tinysh: cd: %s: %s\n", target, strerror(errno));
+        return 1;
+    }
+    if (print_target)
+        printf("%s\n", target);
+
+    char newcwd[PATH_MAX];
+    if (getcwd(newcwd, sizeof newcwd) != NULL) {
+        if (have_old)
+            setenv("OLDPWD", oldcwd, 1);
+        setenv("PWD", newcwd, 1);
+    }
+    return 0;
+}
+
+static int builtin_pwd(void) {
+    char cwd[PATH_MAX];
+    if (!getcwd(cwd, sizeof cwd)) {
+        fprintf(stderr, "tinysh: pwd: %s\n", strerror(errno));
+        return 1;
+    }
+    printf("%s\n", cwd);
+    return 0;
+}
+
+static int builtin_exit(const Command *cmd) {
+    if (cmd->argc > 2) {
+        fprintf(stderr, "tinysh: exit: too many arguments\n");
+        return 1;
+    }
+    int code;
+    if (cmd->argc == 2) {
+        char *end = NULL;
+        errno = 0;
+        long v = strtol(cmd->argv[1], &end, 10);
+        if (errno != 0 || end == cmd->argv[1] || *end != '\0') {
+            fprintf(stderr, "tinysh: exit: %s: numeric argument required\n",
+                    cmd->argv[1]);
+            code = 2;
+        } else {
+            code = (int)(v & 255);
+        }
+    } else {
+        code = g_last_status;
+    }
+    g_exit_requested = 1;
+    return code;
+}
+
+static int builtin_export(const Command *cmd) {
+    if (cmd->argc == 1) {
+        for (char **e = environ; *e; e++)
+            printf("declare -x %s\n", *e);
+        return 0;
+    }
+
+    int status = 0;
+    for (int i = 1; i < cmd->argc; i++) {
+        const char *arg = cmd->argv[i];
+        const char *eq = strchr(arg, '=');
+        if (eq) {
+            size_t n = (size_t)(eq - arg);
+            char *name = strndup(arg, n);
+            if (!name) {
+                status = 1;
+                continue;
+            }
+            if (!valid_name(name)) {
+                fprintf(stderr, "tinysh: export: %s: not a valid identifier\n",
+                        name);
+                free(name);
+                status = 1;
+                continue;
+            }
+            if (setenv(name, eq + 1, 1) != 0) {
+                fprintf(stderr, "tinysh: export: %s: %s\n", name,
+                        strerror(errno));
+                status = 1;
+            }
+            free(name);
+        } else if (valid_name(arg)) {
+            const char *v = getenv(arg);
+            if (v && setenv(arg, v, 1) != 0) {
+                fprintf(stderr, "tinysh: export: %s: %s\n", arg,
+                        strerror(errno));
+                status = 1;
+            }
+        } else {
+            fprintf(stderr, "tinysh: export: %s: not a valid identifier\n",
+                    arg);
+            status = 1;
+        }
+    }
+    return status;
+}
+
+static int builtin_unset(const Command *cmd) {
+    int status = 0;
+    for (int i = 1; i < cmd->argc; i++) {
+        if (!valid_name(cmd->argv[i])) {
+            fprintf(stderr, "tinysh: unset: %s: not a valid identifier\n",
+                    cmd->argv[i]);
+            status = 1;
+            continue;
+        }
+        if (unsetenv(cmd->argv[i]) != 0) {
+            fprintf(stderr, "tinysh: unset: %s: %s\n", cmd->argv[i],
+                    strerror(errno));
+            status = 1;
+        }
+    }
+    return status;
+}
+
+static int builtin_history(const Command *cmd) {
+    if (cmd->argc == 1) {
+        line_history_print(stdout);
+        return 0;
+    }
+    if (cmd->argc == 2 && strcmp(cmd->argv[1], "-c") == 0) {
+        line_history_clear();
+        return 0;
+    }
+    fprintf(stderr, "tinysh: history: usage: history [-c]\n");
+    return 1;
+}
+
+static int builtin_help(void) {
+    puts("tinysh - a small bash-flavoured shell");
+    puts("");
+    puts("Syntax:  cmd arg... | cmd... > file 2>&1 &  ;  &&  ||");
+    puts("         'single' \"double\" quotes, \\ escapes, $VAR, ${VAR}, $?, $$, $!, ~");
+    puts("         <, >, >>, 2>, 2>>, 2>&1, &>, globbing with * ? []");
+    puts("Builtins: cd pwd exit export unset history help wait true false");
+    puts("Assignments: NAME=value, export NAME=value, unset NAME");
+    puts("Prompt:  PS1 (default: \\w \\$), supports \\w \\W \\u \\h \\H \\$ \\n \\t \\! \\[ \\]");
+    puts("History: up/down, Ctrl-R search, autosuggestions (Right/Ctrl-F/End)");
+    puts("         persisted in $TINYSH_HISTORY or ~/.tinysh_history");
+    puts("Edit:    fish-style colours; NO_COLOR disables colours and suggestions");
+    return 0;
+}
+
+int run_builtin(const Command *cmd) {
+    if (!cmd->argv[0])
+        return 0;
+    const char *name = cmd->argv[0];
+    if (strcmp(name, "cd") == 0)
+        return builtin_cd(cmd);
+    if (strcmp(name, "pwd") == 0)
+        return builtin_pwd();
+    if (strcmp(name, "exit") == 0)
+        return builtin_exit(cmd);
+    if (strcmp(name, "export") == 0)
+        return builtin_export(cmd);
+    if (strcmp(name, "unset") == 0)
+        return builtin_unset(cmd);
+    if (strcmp(name, "history") == 0)
+        return builtin_history(cmd);
+    if (strcmp(name, "help") == 0)
+        return builtin_help();
+    if (strcmp(name, "wait") == 0)
+        return builtin_wait(cmd);
+    if (strcmp(name, "true") == 0)
+        return 0;
+    if (strcmp(name, "false") == 0)
+        return 1;
+    return 127;
+}
+
+static int apply_redirects(const Command *cmd) {
+    for (int i = 0; i < cmd->nredirs; i++) {
+        const Redirect *r = &cmd->redirs[i];
+
+        if (r->kind == REDIR_DUP) {
+            if (dup2(r->dup_fd, r->fd) < 0) {
+                fprintf(stderr, "tinysh: dup2: %s\n", strerror(errno));
+                return -1;
+            }
+            continue;
+        }
+
+        int flags = O_RDONLY;
+        if (r->kind == REDIR_OUT)
+            flags = O_WRONLY | O_CREAT | (r->append ? O_APPEND : O_TRUNC);
+
+        int fd = open(r->file, flags, 0666);
+        if (fd < 0) {
+            fprintf(stderr, "tinysh: %s: %s\n", r->file, strerror(errno));
+            return -1;
+        }
+
+        if (r->kind == REDIR_OUT && r->fd < 0) {
+            int ok = dup2(fd, STDOUT_FILENO) >= 0 &&
+                     dup2(fd, STDERR_FILENO) >= 0;
+            if (fd != STDOUT_FILENO && fd != STDERR_FILENO)
+                close(fd);
+            if (!ok) {
+                fprintf(stderr, "tinysh: dup2: %s\n", strerror(errno));
+                return -1;
+            }
+        } else {
+            if (dup2(fd, r->fd) < 0) {
+                fprintf(stderr, "tinysh: dup2: %s\n", strerror(errno));
+                close(fd);
+                return -1;
+            }
+            if (fd != r->fd)
+                close(fd);
+        }
+    }
+    return 0;
+}
+
+static void redirect_end(int saved[3]) {
+    fflush(NULL);
+    for (int i = 0; i < 3; i++) {
+        if (saved[i] >= 0) {
+            if (dup2(saved[i], i) < 0) {
+                /* nothing sensible to do here */
+            }
+            close(saved[i]);
+            saved[i] = -1;
+        }
+    }
+}
+
+static int redirect_begin(const Command *cmd, int saved[3]) {
+    saved[0] = -1;
+    saved[1] = -1;
+    saved[2] = -1;
+    if (cmd->nredirs == 0)
+        return 0;
+
+    fflush(NULL);
+    for (int i = 0; i < 3; i++) {
+        saved[i] = dup(i);
+        if (saved[i] < 0) {
+            fprintf(stderr, "tinysh: dup: %s\n", strerror(errno));
+            redirect_end(saved);
+            return -1;
+        }
+    }
+    if (apply_redirects(cmd) < 0) {
+        redirect_end(saved);
+        return -1;
+    }
+    return 0;
+}
+
+static void reset_child_signals(void) {
+    signal(SIGINT, SIG_DFL);
+    signal(SIGQUIT, SIG_DFL);
+    signal(SIGPIPE, SIG_DFL);
+    signal(SIGTSTP, SIG_IGN);
+    signal(SIGTTIN, SIG_IGN);
+    signal(SIGTTOU, SIG_IGN);
+}
+
+static int wait_one(pid_t pid, int *signaled) {
+    int st;
+    pid_t r;
+    if (signaled)
+        *signaled = 0;
+    do {
+        r = waitpid(pid, &st, 0);
+    } while (r < 0 && errno == EINTR);
+
+    if (r < 0)
+        return 1;
+    return status_from_wait(st, signaled);
+}
+
+static void reap_background(void) {
+    int saved = errno;
+    int st;
+    pid_t r;
+    while ((r = waitpid(-1, &st, WNOHANG)) > 0)
+        bg_mark(r, st);
+    errno = saved;
+}
+
+int run_pipeline(Command cmds[], int n, int background) {
+    if (n <= 0)
+        return 0;
+
+    reap_background();
+
+    if (n == 1 && !background && cmds[0].argc > 0 &&
+        all_assignments(&cmds[0])) {
+        int saved[3];
+        if (redirect_begin(&cmds[0], saved) < 0)
+            return 1;
+        int status = apply_assignments(&cmds[0]);
+        redirect_end(saved);
+        return status;
+    }
+
+    if (n == 1 && !background && cmds[0].argv[0] &&
+        is_builtin(cmds[0].argv[0])) {
+        int saved[3];
+        if (redirect_begin(&cmds[0], saved) < 0)
+            return 1;
+        int status = run_builtin(&cmds[0]);
+        redirect_end(saved);
+        return status;
+    }
+
+    int prev_fd = -1;
+    int pfd[2] = {-1, -1};
+    pid_t pids[MAX_CMDS];
+
+    for (int i = 0; i < n; i++) {
+        if (i < n - 1 && pipe(pfd) < 0) {
+            fprintf(stderr, "tinysh: pipe: %s\n", strerror(errno));
+            if (prev_fd != -1)
+                close(prev_fd);
+            if (!background) {
+                for (int j = 0; j < i; j++)
+                    waitpid(pids[j], NULL, 0);
+            }
+            return 1;
+        }
+
+        pid_t pid = fork();
+        if (pid < 0) {
+            fprintf(stderr, "tinysh: fork: %s\n", strerror(errno));
+            if (prev_fd != -1)
+                close(prev_fd);
+            if (i < n - 1) {
+                close(pfd[0]);
+                close(pfd[1]);
+            }
+            if (!background) {
+                for (int j = 0; j < i; j++)
+                    waitpid(pids[j], NULL, 0);
+            }
+            return 1;
+        }
+
+        if (pid == 0) {
+            reset_child_signals();
+            if (background)
+                setpgid(0, 0);
+            if (prev_fd != -1) {
+                if (dup2(prev_fd, STDIN_FILENO) < 0)
+                    _exit(1);
+                close(prev_fd);
+            }
+            if (i < n - 1) {
+                close(pfd[0]);
+                if (dup2(pfd[1], STDOUT_FILENO) < 0)
+                    _exit(1);
+                close(pfd[1]);
+            }
+            if (apply_redirects(&cmds[i]) < 0)
+                _exit(1);
+            if (!cmds[i].argv[0])
+                _exit(0);
+            if (is_builtin(cmds[i].argv[0])) {
+                int st = run_builtin(&cmds[i]);
+                fflush(NULL);
+                _exit(st);
+            }
+            execvp(cmds[i].argv[0], cmds[i].argv);
+            int err = errno;
+            fprintf(stderr, "tinysh: %s: %s\n", cmds[i].argv[0],
+                    strerror(err));
+            _exit(err == ENOENT ? 127 : 126);
+        }
+
+        pids[i] = pid;
+        if (background) {
+            setpgid(pid, pid);
+            bg_record(pid);
+        }
+        if (prev_fd != -1)
+            close(prev_fd);
+        if (i < n - 1) {
+            close(pfd[1]);
+            prev_fd = pfd[0];
+        }
+    }
+
+    if (prev_fd != -1)
+        close(prev_fd);
+
+    if (background) {
+        static int job_counter = 1;
+        g_last_bg_pid = (long)pids[n - 1];
+        printf("[%d] %ld\n", job_counter++, (long)pids[n - 1]);
+        fflush(stdout);
+        return 0;
+    }
+
+    int status = 0;
+    int signaled = 0;
+    int last_signaled = 0;
+    for (int i = 0; i < n; i++) {
+        int s = wait_one(pids[i], &signaled);
+        if (i == n - 1) {
+            status = s;
+            last_signaled = signaled;
+        }
+    }
+    if (last_signaled && isatty(STDOUT_FILENO)) {
+        putchar('\n');
+        fflush(stdout);
+    }
+    return status;
+}
+
+void shell_signals(void) {
+    signal(SIGINT, SIG_IGN);
+    signal(SIGQUIT, SIG_IGN);
+    signal(SIGTSTP, SIG_IGN);
+    signal(SIGTTIN, SIG_IGN);
+    signal(SIGTTOU, SIG_IGN);
+    signal(SIGPIPE, SIG_IGN);
+}
