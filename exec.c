@@ -14,6 +14,7 @@ extern char **environ;
 
 int g_last_status = 0;
 int g_exit_requested = 0;
+int g_interactive = 0;
 long g_last_bg_pid = 0;
 
 static const char *const builtins[] = {
@@ -662,8 +663,10 @@ int run_pipeline(Command cmds[], int n, int background) {
     if (background) {
         static int job_counter = 1;
         g_last_bg_pid = (long)pids[n - 1];
-        printf("[%d] %ld\n", job_counter++, (long)pids[n - 1]);
-        fflush(stdout);
+        if (g_interactive) {
+            fprintf(stderr, "[%d] %ld\n", job_counter++, (long)pids[n - 1]);
+            fflush(stderr);
+        }
         return 0;
     }
 

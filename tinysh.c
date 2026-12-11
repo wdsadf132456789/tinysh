@@ -321,6 +321,7 @@ static int run_file(const char *path) {
 }
 
 static int repl(void) {
+    g_interactive = 1;
     char *hist = history_path();
     line_history_load(hist);
 

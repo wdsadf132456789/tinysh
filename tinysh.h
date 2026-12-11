@@ -47,6 +47,7 @@ typedef struct {
 
 extern int g_last_status;
 extern int g_exit_requested;
+extern int g_interactive;
 extern long g_last_bg_pid;
 
 void parse_init(ParseState *ps, const char *line);
