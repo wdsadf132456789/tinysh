@@ -35,7 +35,12 @@ install: tinysh
 	install -Dm755 tinysh "$(DESTDIR)$(PREFIX)/bin/tinysh"
 
 install-local: tinysh
-	install -Dm755 tinysh "$(HOME)/.local/bin/tinysh"
+	install -Dm755 tinysh "$(HOME)/.local/tinysh"
+
+install-opt: tinysh
+	install -Dm755 tinysh "$(DESTDIR)/opt/tinysh"
+
+install-all: install install-local install-opt
 
 dist:
 	rm -rf .dist-tmp && mkdir -p .dist-tmp/tinysh-$(VERSION) && cp $(DIST_FILES) .dist-tmp/tinysh-$(VERSION)/
@@ -44,4 +49,4 @@ dist:
 clean:
 	rm -f $(OBJ) $(DOBJ) tinysh tinysh-debug && rm -rf .dist-tmp
 
-.PHONY: clean debug fast install install-local dist
+.PHONY: clean debug fast install install-local install-opt install-all dist

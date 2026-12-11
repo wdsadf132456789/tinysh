@@ -35,8 +35,10 @@ To install the binary (and, in a package, the docs):
 
 ```sh
 sudo make install                # -> /usr/bin/tinysh
-make install-local               # -> ~/.local/bin/tinysh (no sudo)
-make install DESTDIR=/tmp/root   # staged install
+make install-local               # -> ~/.local/tinysh (no sudo)
+sudo make install-opt            # -> /opt/tinysh
+sudo make install-all            # installs to /usr/bin, ~/.local, and /opt
+make install DESTDIR=/tmp/root   # staged install (uses PREFIX/DESTDIR)
 ```
 
 ## Verify
