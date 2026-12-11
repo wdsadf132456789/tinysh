@@ -1,10 +1,10 @@
 CC = gcc
 STD = -std=gnu23
 OPT = -O2 -pipe
+FAST_OPT = -O3 -march=native -mtune=native -pipe
 WARN = -Wall -Wextra -Wpedantic -Wshadow -Wformat=2 -Wconversion -Wnull-dereference -Wstrict-prototypes -Wmissing-prototypes
 HARDEN = -fstack-protector-strong -D_FORTIFY_SOURCE=3
 DEBUG_CFLAGS = $(STD) -O0 -g3 -Wall -Wextra -Wpedantic -fsanitize=address,undefined
-
 CFLAGS = $(STD) $(OPT) $(WARN) $(HARDEN)
 LDFLAGS =
 VERSION = 0.2
@@ -16,6 +16,9 @@ DIST_FILES = tinysh.c parser.c exec.c line.c tinysh.h line.h Makefile README.md
 
 tinysh: $(OBJ)
 	$(CC) $(CFLAGS) $(LDFLAGS) $(OBJ) -o $@
+
+fast:
+	$(MAKE) OPT="$(FAST_OPT)" tinysh
 
 tinysh-debug: $(DOBJ)
 	$(CC) $(DEBUG_CFLAGS) $(DOBJ) -o $@
@@ -31,15 +34,14 @@ debug: tinysh-debug
 install: tinysh
 	install -Dm755 tinysh "$(DESTDIR)$(PREFIX)/bin/tinysh"
 
+install-local: tinysh
+	install -Dm755 tinysh "$(HOME)/.local/bin/tinysh"
+
 dist:
-	rm -rf .dist-tmp
-	mkdir -p .dist-tmp/tinysh-$(VERSION)
-	cp $(DIST_FILES) .dist-tmp/tinysh-$(VERSION)/
-	tar -C .dist-tmp -czf tinysh-$(VERSION).tar.gz tinysh-$(VERSION)
-	rm -rf .dist-tmp
+	rm -rf .dist-tmp && mkdir -p .dist-tmp/tinysh-$(VERSION) && cp $(DIST_FILES) .dist-tmp/tinysh-$(VERSION)/
+	tar -C .dist-tmp -czf tinysh-$(VERSION).tar.gz tinysh-$(VERSION) && rm -rf .dist-tmp
 
 clean:
-	rm -f $(OBJ) $(DOBJ) tinysh tinysh-debug
-	rm -rf .dist-tmp
+	rm -f $(OBJ) $(DOBJ) tinysh tinysh-debug && rm -rf .dist-tmp
 
-.PHONY: clean debug install dist
+.PHONY: clean debug fast install install-local dist

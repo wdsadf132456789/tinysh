@@ -24,6 +24,7 @@ history, completion, a real prompt — without trying to be a full bash clone.
 
 ```sh
 make          # release build -> ./tinysh
+make fast     # optimized build (uses -O3 -march=native) -> ./tinysh
 make debug    # ASan/UBSan build -> ./tinysh-debug
 make clean
 ```
@@ -33,8 +34,23 @@ There are no external libraries. C23 and a POSIX system are required.
 To install the binary (and, in a package, the docs):
 
 ```sh
-sudo make install              # -> /usr/bin/tinysh
-make install DESTDIR=/tmp/root # staged install
+sudo make install                # -> /usr/bin/tinysh
+make install-local               # -> ~/.local/bin/tinysh (no sudo)
+make install DESTDIR=/tmp/root   # staged install
+```
+
+## Verify
+
+After building, confirm the binary works:
+
+```sh
+./tinysh -c 'echo "tinysh ok"'
+```
+
+Expected output:
+
+```text
+tinysh ok
 ```
 
 ## Arch package
