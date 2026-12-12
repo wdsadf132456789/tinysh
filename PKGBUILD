@@ -10,9 +10,9 @@ install=tinysh.install
 depends=('glibc')
 makedepends=('gcc' 'make')
 source=("$pkgname-$pkgver.tar.gz::https://github.com/wdsadf132456789/tinysh/archive/refs/tags/v$pkgver.tar.gz")
-sha256sums=('57a9010082914872a2efd2670dd9f3a94142572acb02f0736ee032d1712a5039')
-sha512sums=('55350689dd1fde0609bbf88006243debf1e717327e31c5937ff31a9a4feee2ce8c2526086db000a9722cf8de98fce25ec779d20eb75a8ec24ee1af2f0aa9525a')
-b2sums=('6434c3f74c766bf416e719e611d59465e161bab4624df69332c5f7c057fbd8bf42062032cd61b63b5f04dd2ee6254bbf4d87e65240bcd157ac56a6012e097253')
+sha256sums=('19878500bbbd1ee0fe2d314c238f851f7844f549eb890c9c8f1f104e4c2bb010')
+sha512sums=('c826da6f1ded3e13e339e8f6564acbe8b8d11c81136019c655f9468e31f49165cabc44867e75947485a6ae25dd45ccd6dc19d2bc7de0caa783957fde23e95666')
+b2sums=('c31a1e71831641a1dd62a7cd27b8b6271b87273cf16d816252c51a9ba29a755a5c678e9fc85aff357e7b265af68ecbaa7e68fb25be35ec07fe2514071f724a48')
 
 build() {
   cd "$pkgname-$pkgver"
