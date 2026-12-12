@@ -10,7 +10,7 @@ history, completion, a real prompt — without trying to be a full bash clone.
 
 - **Name:** tinysh
 - **Language:** C (GNU23, `-std=gnu23`)
-- **License:** unknown (no license file in this repo yet)
+- **License:** MIT (see [`LICENSE`](LICENSE))
 - **Type:** interactive + scripting shell
 - **Target:** POSIX systems (Linux tested)
 - **Binary:** single executable (`tinysh`), no runtime dependencies
@@ -24,8 +24,9 @@ history, completion, a real prompt — without trying to be a full bash clone.
 
 ```sh
 make          # release build -> ./tinysh
-make fast     # optimized build (uses -O3 -march=native) -> ./tinysh
+make fast     # optimized build (rebuilds with -O3 -march=native) -> ./tinysh
 make debug    # ASan/UBSan build -> ./tinysh-debug
+make check    # run smoke tests
 make clean
 ```
 
@@ -72,7 +73,10 @@ The package ships `tinysh.install`, which registers `/usr/bin/tinysh` in
 `/etc/shells` on install/upgrade and removes the entry on uninstall.
 
 `makepkg -f` builds the package without installing it. The result is
-`tinysh-0.3-1-x86_64.pkg.tar.zst`.
+`tinysh-0.4-1-x86_64.pkg.tar.zst`.
+
+The `PKGBUILD` builds from the release tarball for tag `v0.4` and pins it with
+both SHA-256 and BLAKE2b checksums.
 
 For a local checkout without makepkg:
 
@@ -170,6 +174,10 @@ This is intentionally not full bash:
 - Tab completion inserts names literally, so filenames containing spaces may
   need to be quoted manually.
 
+## License
+
+MIT — see [`LICENSE`](LICENSE).
+
 ## Files
 
 | File | Purpose |
@@ -180,5 +188,6 @@ This is intentionally not full bash:
 | `line.c` | line editor, history, tab completion |
 | `tinysh.h` | shared data structures and API |
 | `line.h` | line editor API |
-| `PKGBUILD` | Arch package recipe (builds tag `v0.3`) |
+| `PKGBUILD` | Arch package recipe (builds tag `v0.4`) |
 | `tinysh.install` | pacman hook for `/etc/shells` registration |
+| `LICENSE` | MIT license text |

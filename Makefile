@@ -7,20 +7,22 @@ HARDEN = -fstack-protector-strong -D_FORTIFY_SOURCE=3
 DEBUG_CFLAGS = $(STD) -O0 -g3 -Wall -Wextra -Wpedantic -fsanitize=address,undefined
 CFLAGS = $(STD) $(OPT) $(WARN) $(HARDEN)
 LDFLAGS =
-VERSION = 0.3
+VERSION = 0.4
 PREFIX ?= /usr
 DESTDIR ?=
 SHELLS ?= /etc/shells
+DOCDIR = $(PREFIX)/share/doc/tinysh
+LICENSEDIR = $(PREFIX)/share/licenses/tinysh
 LOGIN_SHELL = $(PREFIX)/bin/tinysh
 OBJ = tinysh.o parser.o exec.o line.o
 DOBJ = tinysh.dbg.o parser.dbg.o exec.dbg.o line.dbg.o
-DIST_FILES = tinysh.c parser.c exec.c line.c tinysh.h line.h Makefile README.md
+DIST_FILES = tinysh.c parser.c exec.c line.c tinysh.h line.h Makefile README.md LICENSE
 
 tinysh: $(OBJ)
 	$(CC) $(CFLAGS) $(LDFLAGS) $(OBJ) -o $@
 
 fast:
-	$(MAKE) OPT="$(FAST_OPT)" tinysh
+	$(MAKE) -B OPT="$(FAST_OPT)" tinysh
 
 tinysh-debug: $(DOBJ)
 	$(CC) $(DEBUG_CFLAGS) $(DOBJ) -o $@
@@ -35,6 +37,8 @@ debug: tinysh-debug
 
 install: tinysh
 	install -Dm755 tinysh "$(DESTDIR)$(PREFIX)/bin/tinysh"
+	install -Dm644 README.md "$(DESTDIR)$(DOCDIR)/README.md"
+	install -Dm644 LICENSE "$(DESTDIR)$(LICENSEDIR)/LICENSE"
 	@if [ -z "$(DESTDIR)" ]; then \
 		shells="$(SHELLS)"; \
 		shell="$(LOGIN_SHELL)"; \
@@ -56,11 +60,28 @@ install-opt: tinysh
 
 install-all: install install-local install-opt
 
+check: tinysh
+	@test "$$(./tinysh -c 'echo ok')" = "ok" || { echo "check failed: echo"; exit 1; }
+	@./tinysh -c 'exit 3'; test $$? -eq 3 || { echo "check failed: exit status"; exit 1; }
+	@test "$$(printf 'echo piped\n' | ./tinysh)" = "piped" || { echo "check failed: stdin"; exit 1; }
+	@echo "all checks passed"
+
 dist:
 	rm -rf .dist-tmp && mkdir -p .dist-tmp/tinysh-$(VERSION) && cp $(DIST_FILES) .dist-tmp/tinysh-$(VERSION)/
 	tar -C .dist-tmp -czf tinysh-$(VERSION).tar.gz tinysh-$(VERSION) && rm -rf .dist-tmp
 
+help:
+	@echo "tinysh build targets:"
+	@echo "  make              release build (-O2)"
+	@echo "  make fast         force rebuild with -O3 -march=native"
+	@echo "  make debug        ASan/UBSan build"
+	@echo "  make check        run smoke tests"
+	@echo "  make install      install to PREFIX (default /usr)"
+	@echo "  make install-local|install-opt|install-all"
+	@echo "  make dist         source tarball with LICENSE"
+	@echo "  make clean"
+
 clean:
 	rm -f $(OBJ) $(DOBJ) tinysh tinysh-debug && rm -rf .dist-tmp
 
-.PHONY: clean debug fast install install-local install-opt install-all dist
+.PHONY: clean check debug fast help install install-local install-opt install-all dist

@@ -1,23 +1,29 @@
 # Maintainer: tinysh contributors
 pkgname=tinysh
-pkgver=0.3
+pkgver=0.4
 pkgrel=1
 pkgdesc="Lightweight fish-flavoured shell with bash-style syntax"
+url="https://github.com/wdsadf132456789/tinysh"
 arch=('x86_64' 'aarch64' 'armv7h' 'i686')
-license=('unknown')
+license=('MIT')
 install=tinysh.install
 depends=('glibc')
-makedepends=('gcc' 'make' 'git')
-source=("$pkgname::git+https://github.com/wdsadf132456789/tinysh.git#tag=v$pkgver")
+makedepends=('gcc' 'make')
+source=("$pkgname-$pkgver.tar.gz::https://github.com/wdsadf132456789/tinysh/archive/refs/tags/v$pkgver.tar.gz")
 sha256sums=('SKIP')
+b2sums=('SKIP')
 
 build() {
-  cd "$pkgname"
+  cd "$pkgname-$pkgver"
   make
 }
 
+check() {
+  cd "$pkgname-$pkgver"
+  make check
+}
+
 package() {
-  cd "$pkgname"
+  cd "$pkgname-$pkgver"
   make DESTDIR="$pkgdir" PREFIX=/usr install
-  install -Dm644 README.md "$pkgdir/usr/share/doc/$pkgname/README.md"
 }
