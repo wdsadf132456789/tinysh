@@ -202,4 +202,5 @@ open-source license.
 | `PKGBUILD` | Arch package recipe (builds tag `v0.4.2`) |
 | `tinysh.install` | pacman hook for `/etc/shells` registration |
 | `tinysh.1` | man page |
+| `docs/` | HTML man page site published with GitHub Pages |
 | `LICENSE` | custom tinysh license text |
