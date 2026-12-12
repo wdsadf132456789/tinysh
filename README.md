@@ -10,7 +10,8 @@ history, completion, a real prompt — without trying to be a full bash clone.
 
 - **Name:** tinysh
 - **Language:** C (GNU23, `-std=gnu23`)
-- **License:** MIT (see [`LICENSE`](LICENSE))
+- **License:** custom non-commercial license (see [`LICENSE`](LICENSE); not
+  OSI-approved open source)
 - **Type:** interactive + scripting shell
 - **Target:** POSIX systems (Linux tested)
 - **Binary:** single executable (`tinysh`), no runtime dependencies
@@ -73,9 +74,9 @@ The package ships `tinysh.install`, which registers `/usr/bin/tinysh` in
 `/etc/shells` on install/upgrade and removes the entry on uninstall.
 
 `makepkg -f` builds the package without installing it. The result is
-`tinysh-0.4-1-x86_64.pkg.tar.zst`.
+`tinysh-0.4.1-1-x86_64.pkg.tar.zst`.
 
-The `PKGBUILD` builds from the release tarball for tag `v0.4` and pins it with
+The `PKGBUILD` builds from the release tarball for tag `v0.4.1` and pins it with
 both SHA-256 and BLAKE2b checksums.
 
 For a local checkout without makepkg:
@@ -176,7 +177,10 @@ This is intentionally not full bash:
 
 ## License
 
-MIT — see [`LICENSE`](LICENSE).
+tinysh uses a custom source-available license: you may use, modify, and
+redistribute the code (including forks), but you may not sell it. See
+[`LICENSE`](LICENSE) for the full terms. This is not an OSI-approved
+open-source license.
 
 ## Files
 
@@ -188,6 +192,6 @@ MIT — see [`LICENSE`](LICENSE).
 | `line.c` | line editor, history, tab completion |
 | `tinysh.h` | shared data structures and API |
 | `line.h` | line editor API |
-| `PKGBUILD` | Arch package recipe (builds tag `v0.4`) |
+| `PKGBUILD` | Arch package recipe (builds tag `v0.4.1`) |
 | `tinysh.install` | pacman hook for `/etc/shells` registration |
-| `LICENSE` | MIT license text |
+| `LICENSE` | custom tinysh license text |
