@@ -1,0 +1,456 @@
+<!-- Creator     : groff version 1.24.2 -->
+<!-- CreationDate: Sat Dec 12 20:34:47 2026 -->
+<!DOCTYPE html PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN"
+"http://www.w3.org/TR/html4/loose.dtd">
+<html>
+<head>
+<meta name="generator" content="groff -Thtml, see www.gnu.org">
+<meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+<meta name="Content-Style" content="text/css">
+<style type="text/css">
+       p       { margin-top: 0; margin-bottom: 0; vertical-align: top }
+       pre     { margin-top: 0; margin-bottom: 0; vertical-align: top }
+       table   { margin-top: 0; margin-bottom: 0; vertical-align: top }
+       h1      { text-align: center }
+    body { max-width: 860px; margin: 0 auto; padding: 2rem 1rem 4rem; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; line-height: 1.55; color: #1f2328; background: #fff; }
+    h1 { font-size: 2rem; margin-bottom: .25rem; }
+    h2 { margin-top: 2.25rem; border-bottom: 1px solid #d8dee4; padding-bottom: .3rem; }
+    a { color: #0969da; }
+    pre { background: #f6f8fa; padding: 1rem; overflow-x: auto; border-radius: 6px; }
+    code, tt { background: #f6f8fa; padding: .1em .3em; border-radius: 4px; }
+    nav.site-nav { display: flex; gap: 1rem; justify-content: space-between; align-items: center; border-bottom: 1px solid #d8dee4; padding-bottom: .75rem; margin-bottom: 1.5rem; font-family: system-ui, sans-serif; }
+    nav.site-nav a { text-decoration: none; font-weight: 600; }
+    footer { margin-top: 3rem; padding-top: 1rem; border-top: 1px solid #d8dee4; font-size: .9rem; color: #57606a; }
+    @media (prefers-color-scheme: dark) {
+      body { color: #e6edf3; background: #0d1117; }
+      h2, nav.site-nav, footer { border-color: #30363d; }
+      a { color: #4493f8; }
+      pre, code, tt { background: #161b22; }
+      footer { color: #8d96a0; }
+    }
+</style>
+<title>TINYSH</title>
+
+</head>
+<body>
+<nav class="site-nav"><a href="./">tinysh</a><a href="https://github.com/wdsadf132456789/tinysh">GitHub</a></nav>
+
+
+<h1 align="center">TINYSH</h1>
+
+<a href="#NAME">NAME</a><br>
+<a href="#SYNOPSIS">SYNOPSIS</a><br>
+<a href="#DESCRIPTION">DESCRIPTION</a><br>
+<a href="#OPTIONS">OPTIONS</a><br>
+<a href="#SYNTAX">SYNTAX</a><br>
+<a href="#BUILTINS">BUILTINS</a><br>
+<a href="#PROMPT">PROMPT</a><br>
+<a href="#LINE EDITING">LINE EDITING</a><br>
+<a href="#FILES">FILES</a><br>
+<a href="#ENVIRONMENT">ENVIRONMENT</a><br>
+<a href="#EXIT STATUS">EXIT STATUS</a><br>
+<a href="#LIMITS">LIMITS</a><br>
+<a href="#SEE ALSO">SEE ALSO</a><br>
+<a href="#LICENSE">LICENSE</a><br>
+<a href="#AUTHORS">AUTHORS</a><br>
+
+<hr>
+
+
+<h2>NAME
+<a name="NAME"></a>
+</h2>
+
+
+<p style="margin-left:6%; margin-top: 1em">tinysh - small
+fish-flavoured, bash-like shell</p>
+
+<h2>SYNOPSIS
+<a name="SYNOPSIS"></a>
+</h2>
+
+
+<p style="margin-left:6%; margin-top: 1em"><b>tinysh</b>
+[<b>-c</b> <i>command</i>] [<i>script</i>] <b><br>
+tinysh --help</b> | <b>--version</b></p>
+
+<h2>DESCRIPTION
+<a name="DESCRIPTION"></a>
+</h2>
+
+
+<p style="margin-left:6%; margin-top: 1em"><b>tinysh</b> is
+a small, dependency-free interactive and scripting shell. It
+provides the everyday bash features: quoting, variables,
+pipelines, redirections, command lists, and globbing,
+together with a fish-style line editor that offers syntax
+highlighting, inline history autosuggestions, and reverse
+history search.</p>
+
+<p style="margin-left:6%; margin-top: 1em">When standard
+input and output are both terminals, <b>tinysh</b> runs an
+interactive read-eval-print loop. Otherwise it reads
+commands from standard input. A script file or a <b>-c</b>
+command string may also be supplied.</p>
+
+<h2>OPTIONS
+<a name="OPTIONS"></a>
+</h2>
+
+
+<p style="margin-left:6%; margin-top: 1em"><b>-c</b>
+<i>command</i></p>
+
+<p style="margin-left:15%;">Execute <i>command</i> and
+exit. The exit status is the status of the last command
+executed.</p>
+
+<table width="100%" border="0" rules="none" frame="void"
+       cellspacing="0" cellpadding="0">
+<tr valign="top" align="left">
+<td width="6%"></td>
+<td width="3%">
+
+
+<p><b>--</b></p></td>
+<td width="6%"></td>
+<td width="85%">
+
+
+<p>Treat the following argument as a script file name, even
+if it begins with a dash.</p></td></tr>
+</table>
+
+<p style="margin-left:6%;"><b>-h</b>, <b>--help</b></p>
+
+<p style="margin-left:15%;">Print a short usage message and
+exit.</p>
+
+<p style="margin-left:6%;"><b>--version</b></p>
+
+<p style="margin-left:15%;">Print the version and exit.</p>
+
+<h2>SYNTAX
+<a name="SYNTAX"></a>
+</h2>
+
+
+<p style="margin-left:6%; margin-top: 1em">Commands are
+separated by <b>;</b>, <b>&amp;&amp;</b>, or <b>||</b>. A
+command may be a pipeline of commands joined by <b>|</b>. A
+trailing <b>&amp;</b> runs the command in the
+background.</p>
+
+<p style="margin-left:6%; margin-top: 1em">Words may be
+quoted with single quotes, double quotes, or backslash
+escapes. Single quotes preserve everything literally. Double
+quotes expand variables and process <b>\</b>, <b>\$</b>, and
+<b>\&quot;</b>. Unquoted expansions are split on whitespace
+and globbed.</p>
+
+<p style="margin-left:6%; margin-top: 1em">Supported
+expansions are <b>$VAR</b>, <b>${VAR}</b>, <b>$?</b>,
+<b>$$</b>, <b>$!</b>, <b>˜</b>, and <b>˜user</b>. Globbing
+supports <b>*</b>, <b>?</b>, and <b>[]</b>. Comments begin
+with <b>#</b> and run to the end of the line.</p>
+
+<p style="margin-left:6%; margin-top: 1em">Redirections are
+<b>&lt;</b>, <b>&gt;</b>, <b>&gt;&gt;</b>, <b>2&gt;</b>,
+<b>2&gt;&gt;</b>, <b>2&gt;&amp;1</b>, <b>&gt;&amp;2</b>,
+<b>&amp;&gt;</b>, and <b>&amp;&gt;&gt;</b>. File-descriptor
+prefixes such as <b>2&gt;</b> are accepted. Here-documents
+and here-strings are not supported.</p>
+
+<p style="margin-left:6%; margin-top: 1em">Assignments of
+the form <b>NAME=value</b> set exported variables. <b>export
+NAME=value</b> and <b>unset NAME</b> are also accepted. A
+command prefix assignment such as <b>FOO=bar cmd</b> is not
+supported; export the variable first.</p>
+
+<h2>BUILTINS
+<a name="BUILTINS"></a>
+</h2>
+
+
+<p style="margin-left:6%; margin-top: 1em"><b>cd [ dir
+]</b></p>
+
+<p style="margin-left:15%;">Change directory. <b>cd -</b>
+returns to the previous directory.</p>
+
+<table width="100%" border="0" rules="none" frame="void"
+       cellspacing="0" cellpadding="0">
+<tr valign="top" align="left">
+<td width="6%"></td>
+<td width="4%">
+
+
+<p><b>pwd</b></p></td>
+<td width="5%"></td>
+<td width="35%">
+
+
+<p>Print the current directory.</p></td>
+<td width="50%">
+</td></tr>
+</table>
+
+<p style="margin-left:6%;"><b>exit</b>
+<i>[</i><b>status</b><i>]</i></p>
+
+<p style="margin-left:15%;">Exit the shell with
+<i>status</i> or the last command&rsquo;s status.</p>
+
+<p style="margin-left:6%;"><b>export</b>
+<i>[</i><b>name=value</b><i>...]</i></p>
+
+<p style="margin-left:15%;">Set exported variables, or
+print the environment with no arguments.</p>
+
+<p style="margin-left:6%;"><b>unset name</b><i>...</i></p>
+
+<p style="margin-left:15%;">Remove variables.</p>
+
+<p style="margin-left:6%;"><b>history</b>
+<i>[</i><b>-c</b><i>]</i></p>
+
+<p style="margin-left:15%;">Print the history list, or
+clear it with <b>-c</b>.</p>
+
+<table width="100%" border="0" rules="none" frame="void"
+       cellspacing="0" cellpadding="0">
+<tr valign="top" align="left">
+<td width="6%"></td>
+<td width="5%">
+
+
+<p><b>help</b></p></td>
+<td width="4%"></td>
+<td width="36%">
+
+
+<p>Print a short syntax summary.</p></td>
+<td width="49%">
+</td></tr>
+</table>
+
+<p style="margin-left:6%;"><b>wait [ pid ...]</b></p>
+
+<p style="margin-left:15%;">Wait for background jobs and
+return their status.</p>
+
+<table width="100%" border="0" rules="none" frame="void"
+       cellspacing="0" cellpadding="0">
+<tr valign="top" align="left">
+<td width="6%"></td>
+<td width="7%">
+
+
+<p><b>true</b></p></td>
+<td width="2%"></td>
+<td width="19%">
+
+
+<p>Return success.</p></td>
+<td width="66%">
+</td></tr>
+<tr valign="top" align="left">
+<td width="6%"></td>
+<td width="7%">
+
+
+<p style="margin-top: 1em"><b>false</b></p></td>
+<td width="2%"></td>
+<td width="19%">
+
+
+<p style="margin-top: 1em">Return failure.</p></td>
+<td width="66%">
+</td></tr>
+</table>
+
+<h2>PROMPT
+<a name="PROMPT"></a>
+</h2>
+
+
+<p style="margin-left:6%; margin-top: 1em">The prompt is
+taken from <b>PS1</b>. The default is a coloured <b>\w
+\$</b> prompt. Supported escapes are <b>\w</b>, <b>\W</b>,
+<b>\u</b>, <b>\h</b>, <b>\H</b>, <b>\$</b>, <b>\n</b>,
+<b>\t</b>, <b>\d</b>, <b>\!</b>, <b>\s</b>, <b>\e</b>, octal
+escapes such as <b>\033</b>, and the non-printing markers
+<b>\[</b> and <b>\]</b>.</p>
+
+<p style="margin-left:6%; margin-top: 1em">Set
+<b>NO_COLOR</b> to disable the coloured default prompt,
+syntax highlighting, and inline history suggestions.</p>
+
+<h2>LINE EDITING
+<a name="LINE EDITING"></a>
+</h2>
+
+
+<p style="margin-left:6%; margin-top: 1em">The interactive
+editor supports cursor keys, Home, End, Delete, and the
+usual control keys: <b>Ctrl-A</b>, <b>Ctrl-E</b>,
+<b>Ctrl-B</b>, <b>Ctrl-F</b>, <b>Ctrl-K</b>, <b>Ctrl-L</b>,
+<b>Ctrl-U</b>, <b>Ctrl-W</b>. Up and Down browse history.
+<b>Ctrl-R</b> starts a reverse history search; repeat it to
+cycle older matches. <b>Tab</b> completes commands and file
+names.</p>
+
+<p style="margin-left:6%; margin-top: 1em">History
+suggestions appear in grey while typing. Accept one with
+Right, <b>Ctrl-F</b>, or End. The editor works on bytes;
+UTF-8 text displays but cursor movement and deletion are
+byte-oriented.</p>
+
+<h2>FILES
+<a name="FILES"></a>
+</h2>
+
+
+
+<p style="margin-left:6%; margin-top: 1em"><i>˜/.tinysh_history</i></p>
+
+<p style="margin-left:15%;">Default history file. It is
+loaded at startup and saved on exit.</p>
+
+<h2>ENVIRONMENT
+<a name="ENVIRONMENT"></a>
+</h2>
+
+
+<table width="100%" border="0" rules="none" frame="void"
+       cellspacing="0" cellpadding="0">
+<tr valign="top" align="left">
+<td width="6%"></td>
+<td width="5%">
+
+
+<p style="margin-top: 1em"><b>HOME</b></p></td>
+<td width="4%"></td>
+<td width="85%">
+
+
+<p style="margin-top: 1em">Used for <b>˜</b> expansion,
+the default <b>cd</b> target, and the default history
+path.</p> </td></tr>
+<tr valign="top" align="left">
+<td width="6%"></td>
+<td width="5%">
+
+
+<p style="margin-top: 1em"><b>PATH</b></p></td>
+<td width="4%"></td>
+<td width="85%">
+
+
+<p style="margin-top: 1em">Used to locate commands and to
+build completion candidates.</p></td></tr>
+<tr valign="top" align="left">
+<td width="6%"></td>
+<td width="5%">
+
+
+<p style="margin-top: 1em"><b>PS1</b></p></td>
+<td width="4%"></td>
+<td width="85%">
+
+
+<p style="margin-top: 1em">Prompt string.</p></td></tr>
+<tr valign="top" align="left">
+<td width="6%"></td>
+<td width="5%">
+
+
+<p style="margin-top: 1em"><b>PWD</b></p></td>
+<td width="4%"></td>
+<td width="85%">
+
+
+<p style="margin-top: 1em">Updated after a successful
+<b>cd</b>.</p> </td></tr>
+</table>
+
+<p style="margin-left:6%;"><b>OLDPWD</b></p>
+
+<p style="margin-left:15%;">Previous directory, used by
+<b>cd -</b>.</p>
+
+<p style="margin-left:6%;"><b>TINYSH_HISTORY</b></p>
+
+<p style="margin-left:15%;">Overrides the history file
+path.</p>
+
+<p style="margin-left:6%;"><b>NO_COLOR</b></p>
+
+<p style="margin-left:15%;">Disables colours and inline
+suggestions.</p>
+
+<h2>EXIT STATUS
+<a name="EXIT STATUS"></a>
+</h2>
+
+
+<p style="margin-left:6%; margin-top: 1em">The exit status
+is the status of the last command run. A syntax error
+returns 2. The <b>exit</b> builtin returns the requested
+status. Command-not-found returns 127, and a command that
+cannot be executed returns 126.</p>
+
+<h2>LIMITS
+<a name="LIMITS"></a>
+</h2>
+
+
+<p style="margin-left:6%; margin-top: 1em">This is
+intentionally not full bash. It has no job control
+(<b>Ctrl-Z</b>, <b>fg</b>, <b>bg</b>, <b>jobs</b>); no
+command substitution <b>$(...)</b>, arithmetic
+<b>$((...))</b>, arrays, functions, aliases, <b>source</b>,
+here-documents, or history expansion (<b>!!</b>, <b>!$</b>);
+no positional parameters (<b>$1</b>, <b>$@</b>) or
+parameter-expansion operators such as
+<b>${VAR:-default}</b>.</p>
+
+<p style="margin-left:6%; margin-top: 1em">Interactive
+input is single-line; there is no <b>PS2</b> continuation
+prompt. Scripts and <b>-c</b> strings may span lines and use
+backslash continuations. <b>IFS</b> is fixed to whitespace.
+Tab completion inserts names literally, so names containing
+spaces may need to be quoted manually.</p>
+
+<h2>SEE ALSO
+<a name="SEE ALSO"></a>
+</h2>
+
+
+<p style="margin-left:6%; margin-top: 1em"><b>bash</b>(1),
+<b>fish</b>(1), <b>sh</b>(1)</p>
+
+<h2>LICENSE
+<a name="LICENSE"></a>
+</h2>
+
+
+<p style="margin-left:6%; margin-top: 1em">The tinysh
+License 1.0: use, modification, and redistribution
+(including forks) are permitted, but the software and its
+derivatives may not be sold. See the <i>LICENSE</i> file
+distributed with tinysh. This is not an OSI-approved
+open-source license.</p>
+
+<h2>AUTHORS
+<a name="AUTHORS"></a>
+</h2>
+
+
+<p style="margin-left:6%; margin-top: 1em">wdsadf132456789
+&lt;sebastiankropkdlowski23@gmail.com&gt; and
+contributors.</p>
+<hr>
+<footer>tinysh 0.4.2 &middot; <a href="https://github.com/wdsadf132456789/tinysh">source</a> &middot; tinysh License 1.0</footer>
+</body>
+</html>

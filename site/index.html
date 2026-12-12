@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>tinysh</title>
+<style>
+  body { max-width: 760px; margin: 0 auto; padding: 2rem 1rem 4rem; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; line-height: 1.6; color: #1f2328; background: #fff; }
+  h1 { font-size: 2.4rem; margin-bottom: .25rem; }
+  h2 { margin-top: 2.25rem; border-bottom: 1px solid #d8dee4; padding-bottom: .3rem; }
+  a { color: #0969da; }
+  pre { background: #f6f8fa; padding: 1rem; overflow-x: auto; border-radius: 6px; }
+  code { background: #f6f8fa; padding: .1em .3em; border-radius: 4px; }
+  .tag { font-size: 1.15rem; color: #57606a; margin-top: 0; }
+  .btn { display: inline-block; margin-top: 1rem; padding: .6rem 1rem; background: #0969da; color: #fff; text-decoration: none; border-radius: 6px; font-weight: 600; }
+  nav.site-nav { display: flex; gap: 1rem; justify-content: space-between; align-items: center; border-bottom: 1px solid #d8dee4; padding-bottom: .75rem; margin-bottom: 1.5rem; }
+  nav.site-nav a { text-decoration: none; font-weight: 600; }
+  footer { margin-top: 3rem; padding-top: 1rem; border-top: 1px solid #d8dee4; font-size: .9rem; color: #57606a; }
+  @media (prefers-color-scheme: dark) {
+    body { color: #e6edf3; background: #0d1117; }
+    h2, nav.site-nav, footer { border-color: #30363d; }
+    a { color: #4493f8; }
+    pre, code { background: #161b22; }
+    .tag, footer { color: #8d96a0; }
+  }
+</style>
+</head>
+<body>
+<nav class="site-nav">
+  <a href="./">tinysh</a>
+  <a href="https://github.com/wdsadf132456789/tinysh">GitHub</a>
+</nav>
+<main>
+  <h1>tinysh</h1>
+  <p class="tag">A small, dependency-free shell that feels like bash but stays light.</p>
+  <p>Fish-style syntax highlighting, inline history autosuggestions, reverse
+  search, tab completion, and a bash-like language &mdash; in a single small C
+  binary with no runtime dependencies.</p>
+  <p><a class="btn" href="tinysh.1.html">Read the man page</a></p>
+
+  <h2>Install</h2>
+  <p>Arch package:</p>
+  <pre><code>makepkg -si</code></pre>
+  <p>Or from source:</p>
+  <pre><code>make
+sudo make install</code></pre>
+  <p>Then read the installed manual with <code>man tinysh</code>.</p>
+
+  <h2>Links</h2>
+  <ul>
+    <li><a href="tinysh.1.html">Man page (tinysh(1))</a></li>
+    <li><a href="https://github.com/wdsadf132456789/tinysh">Source on GitHub</a></li>
+    <li><a href="https://github.com/wdsadf132456789/tinysh/releases">Releases</a></li>
+  </ul>
+</main>
+<footer>tinysh 0.4.2 &middot; <a href="https://github.com/wdsadf132456789/tinysh/blob/main/LICENSE">tinysh License 1.0</a></footer>
+</body>
+</html>

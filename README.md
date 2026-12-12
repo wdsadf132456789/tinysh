@@ -62,6 +62,12 @@ Expected output:
 tinysh ok
 ```
 
+## Man page
+
+Installed builds include `tinysh.1`, so `man tinysh` works after
+`sudo make install` or `makepkg -si`. The man page is also published online at
+<https://wdsadf132456789.github.io/tinysh/tinysh.1.html>.
+
 ## Arch package
 
 A `PKGBUILD` is included. It builds from this git repository and installs the
