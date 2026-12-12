@@ -10,6 +10,8 @@ LDFLAGS =
 VERSION = 0.2
 PREFIX ?= /usr
 DESTDIR ?=
+SHELLS ?= /etc/shells
+LOGIN_SHELL = $(PREFIX)/bin/tinysh
 OBJ = tinysh.o parser.o exec.o line.o
 DOBJ = tinysh.dbg.o parser.dbg.o exec.dbg.o line.dbg.o
 DIST_FILES = tinysh.c parser.c exec.c line.c tinysh.h line.h Makefile README.md
@@ -33,6 +35,16 @@ debug: tinysh-debug
 
 install: tinysh
 	install -Dm755 tinysh "$(DESTDIR)$(PREFIX)/bin/tinysh"
+	@shells="$(DESTDIR)$(SHELLS)"; \
+	shell="$(LOGIN_SHELL)"; \
+	if [ ! -e "$$shells" ]; then \
+		mkdir -p "$$(dirname "$$shells")"; \
+		: > "$$shells"; \
+	fi; \
+	if ! grep -qxF "$$shell" "$$shells"; then \
+		printf '%s\n' "$$shell" >> "$$shells"; \
+		echo "registered $$shell in $$shells"; \
+	fi
 
 install-local: tinysh
 	install -Dm755 tinysh "$(HOME)/.local/tinysh"
