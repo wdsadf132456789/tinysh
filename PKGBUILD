@@ -5,6 +5,7 @@ pkgrel=1
 pkgdesc="Lightweight fish-flavoured shell with bash-style syntax"
 arch=('x86_64' 'aarch64' 'armv7h' 'i686')
 license=('unknown')
+install=tinysh.install
 depends=('glibc')
 makedepends=('gcc' 'make' 'git')
 source=("$pkgname::git+https://github.com/wdsadf132456789/tinysh.git#tag=v$pkgver")

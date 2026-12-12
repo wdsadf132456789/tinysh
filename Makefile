@@ -35,15 +35,17 @@ debug: tinysh-debug
 
 install: tinysh
 	install -Dm755 tinysh "$(DESTDIR)$(PREFIX)/bin/tinysh"
-	@shells="$(DESTDIR)$(SHELLS)"; \
-	shell="$(LOGIN_SHELL)"; \
-	if [ ! -e "$$shells" ]; then \
-		mkdir -p "$$(dirname "$$shells")"; \
-		: > "$$shells"; \
-	fi; \
-	if ! grep -qxF "$$shell" "$$shells"; then \
-		printf '%s\n' "$$shell" >> "$$shells"; \
-		echo "registered $$shell in $$shells"; \
+	@if [ -z "$(DESTDIR)" ]; then \
+		shells="$(SHELLS)"; \
+		shell="$(LOGIN_SHELL)"; \
+		if [ ! -e "$$shells" ]; then \
+			mkdir -p "$$(dirname "$$shells")"; \
+			: > "$$shells"; \
+		fi; \
+		if ! grep -qxF "$$shell" "$$shells"; then \
+			printf '%s\n' "$$shell" >> "$$shells"; \
+			echo "registered $$shell in $$shells"; \
+		fi; \
 	fi
 
 install-local: tinysh

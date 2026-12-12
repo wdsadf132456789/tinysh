@@ -1,0 +1,22 @@
+_register_shell() {
+  if [ ! -e /etc/shells ]; then
+    : > /etc/shells
+  fi
+  if ! grep -qxF /usr/bin/tinysh /etc/shells; then
+    printf '%s\n' /usr/bin/tinysh >> /etc/shells
+  fi
+}
+
+post_install() {
+  _register_shell
+}
+
+post_upgrade() {
+  _register_shell
+}
+
+pre_remove() {
+  if [ -e /etc/shells ]; then
+    sed -i '\|^/usr/bin/tinysh$|d' /etc/shells
+  fi
+}

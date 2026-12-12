@@ -2,6 +2,7 @@ pkgbase = tinysh
 	pkgdesc = Lightweight fish-flavoured shell with bash-style syntax
 	pkgver = 0.3
 	pkgrel = 1
+	install = tinysh.install
 	arch = x86_64
 	arch = aarch64
 	arch = armv7h
