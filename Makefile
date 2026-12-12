@@ -11,8 +11,8 @@ VERSION = 0.4.1
 PREFIX ?= /usr
 DESTDIR ?=
 SHELLS ?= /etc/shells
-DOCDIR = $(PREFIX)/share/doc/tinysh
-LICENSEDIR = $(PREFIX)/share/licenses/tinysh
+PKGNAME ?= tinysh
+DOCDIR = $(PREFIX)/share/doc/$(PKGNAME)
 LOGIN_SHELL = $(PREFIX)/bin/tinysh
 OBJ = tinysh.o parser.o exec.o line.o
 DOBJ = tinysh.dbg.o parser.dbg.o exec.dbg.o line.dbg.o
@@ -38,7 +38,7 @@ debug: tinysh-debug
 install: tinysh
 	install -Dm755 tinysh "$(DESTDIR)$(PREFIX)/bin/tinysh"
 	install -Dm644 README.md "$(DESTDIR)$(DOCDIR)/README.md"
-	install -Dm644 LICENSE "$(DESTDIR)$(LICENSEDIR)/LICENSE"
+	install -Dm644 LICENSE "$(DESTDIR)$(PREFIX)/share/licenses/$(PKGNAME)/LICENSE"
 	@if [ -z "$(DESTDIR)" ]; then \
 		shells="$(SHELLS)"; \
 		shell="$(LOGIN_SHELL)"; \
