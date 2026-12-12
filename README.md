@@ -41,6 +41,10 @@ sudo make install-all            # installs to /usr/bin, ~/.local, and /opt
 make install DESTDIR=/tmp/root   # staged install (uses PREFIX/DESTDIR)
 ```
 
+`make install` also appends `$(PREFIX)/bin/tinysh` to `/etc/shells` if it is
+not already listed, so the shell can be selected with `chsh`. Staged installs
+(`DESTDIR` set) skip this step.
+
 ## Verify
 
 After building, confirm the binary works:
@@ -63,6 +67,9 @@ binary to `/usr/bin/tinysh`:
 ```sh
 makepkg -si        # builds the package and installs /usr/bin/tinysh
 ```
+
+The package ships `tinysh.install`, which registers `/usr/bin/tinysh` in
+`/etc/shells` on install/upgrade and removes the entry on uninstall.
 
 `makepkg -f` builds the package without installing it. The result is
 `tinysh-0.3-1-x86_64.pkg.tar.zst`.
@@ -173,6 +180,5 @@ This is intentionally not full bash:
 | `line.c` | line editor, history, tab completion |
 | `tinysh.h` | shared data structures and API |
 | `line.h` | line editor API |
-
-`praser.c` is an old draft that is no longer part of the build and can be
-deleted.
+| `PKGBUILD` | Arch package recipe (builds tag `v0.3`) |
+| `tinysh.install` | pacman hook for `/etc/shells` registration |
