@@ -65,7 +65,7 @@ makepkg -si        # builds the package and installs /usr/bin/tinysh
 ```
 
 `makepkg -f` builds the package without installing it. The result is
-`tinysh-0.2-1-x86_64.pkg.tar.zst`.
+`tinysh-0.3-1-x86_64.pkg.tar.zst`.
 
 For a local checkout without makepkg:
 

@@ -1,6 +1,6 @@
 # Maintainer: tinysh contributors
 pkgname=tinysh
-pkgver=0.2
+pkgver=0.3
 pkgrel=1
 pkgdesc="Lightweight fish-flavoured shell with bash-style syntax"
 arch=('x86_64' 'aarch64' 'armv7h' 'i686')

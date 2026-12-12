@@ -382,7 +382,7 @@ int main(int argc, char **argv) {
             return 0;
         }
         if (strcmp(arg, "--version") == 0) {
-            puts("tinysh 0.2");
+            puts("tinysh 0.3");
             return 0;
         }
         if (strcmp(arg, "--") == 0) {

@@ -7,7 +7,7 @@ HARDEN = -fstack-protector-strong -D_FORTIFY_SOURCE=3
 DEBUG_CFLAGS = $(STD) -O0 -g3 -Wall -Wextra -Wpedantic -fsanitize=address,undefined
 CFLAGS = $(STD) $(OPT) $(WARN) $(HARDEN)
 LDFLAGS =
-VERSION = 0.2
+VERSION = 0.3
 PREFIX ?= /usr
 DESTDIR ?=
 SHELLS ?= /etc/shells
