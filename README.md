@@ -45,7 +45,8 @@ make install DESTDIR=/tmp/root   # staged install (uses PREFIX/DESTDIR)
 
 `make install` also appends `$(PREFIX)/bin/tinysh` to `/etc/shells` if it is
 not already listed, so the shell can be selected with `chsh`. Staged installs
-(`DESTDIR` set) skip this step.
+(`DESTDIR` set) skip this step.  The man page is installed as
+`$(PREFIX)/share/man/man1/tinysh.1`; read it with `man tinysh`.
 
 ## Verify
 
@@ -74,9 +75,9 @@ The package ships `tinysh.install`, which registers `/usr/bin/tinysh` in
 `/etc/shells` on install/upgrade and removes the entry on uninstall.
 
 `makepkg -f` builds the package without installing it. The result is
-`tinysh-0.4.1-1-x86_64.pkg.tar.zst`.
+`tinysh-0.4.2-1-x86_64.pkg.tar.zst`.
 
-The `PKGBUILD` builds from the release tarball for tag `v0.4.1` and pins it with
+The `PKGBUILD` builds from the release tarball for tag `v0.4.2` and pins it with
 both SHA-256 and BLAKE2b checksums.
 
 For a local checkout without makepkg:
@@ -192,6 +193,7 @@ open-source license.
 | `line.c` | line editor, history, tab completion |
 | `tinysh.h` | shared data structures and API |
 | `line.h` | line editor API |
-| `PKGBUILD` | Arch package recipe (builds tag `v0.4.1`) |
+| `PKGBUILD` | Arch package recipe (builds tag `v0.4.2`) |
 | `tinysh.install` | pacman hook for `/etc/shells` registration |
+| `tinysh.1` | man page |
 | `LICENSE` | custom tinysh license text |

@@ -7,16 +7,17 @@ HARDEN = -fstack-protector-strong -D_FORTIFY_SOURCE=3
 DEBUG_CFLAGS = $(STD) -O0 -g3 -Wall -Wextra -Wpedantic -fsanitize=address,undefined
 CFLAGS = $(STD) $(OPT) $(WARN) $(HARDEN)
 LDFLAGS =
-VERSION = 0.4.1
+VERSION = 0.4.2
 PREFIX ?= /usr
 DESTDIR ?=
 SHELLS ?= /etc/shells
 PKGNAME ?= tinysh
 DOCDIR = $(PREFIX)/share/doc/$(PKGNAME)
+MANDIR ?= $(PREFIX)/share/man/man1
 LOGIN_SHELL = $(PREFIX)/bin/tinysh
 OBJ = tinysh.o parser.o exec.o line.o
 DOBJ = tinysh.dbg.o parser.dbg.o exec.dbg.o line.dbg.o
-DIST_FILES = tinysh.c parser.c exec.c line.c tinysh.h line.h Makefile README.md LICENSE
+DIST_FILES = tinysh.c parser.c exec.c line.c tinysh.h line.h Makefile README.md LICENSE tinysh.1
 
 tinysh: $(OBJ)
 	$(CC) $(CFLAGS) $(LDFLAGS) $(OBJ) -o $@
@@ -39,6 +40,7 @@ install: tinysh
 	install -Dm755 tinysh "$(DESTDIR)$(PREFIX)/bin/tinysh"
 	install -Dm644 README.md "$(DESTDIR)$(DOCDIR)/README.md"
 	install -Dm644 LICENSE "$(DESTDIR)$(PREFIX)/share/licenses/$(PKGNAME)/LICENSE"
+	install -Dm644 tinysh.1 "$(DESTDIR)$(MANDIR)/tinysh.1"
 	@if [ -z "$(DESTDIR)" ]; then \
 		shells="$(SHELLS)"; \
 		shell="$(LOGIN_SHELL)"; \

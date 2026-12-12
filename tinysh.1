@@ -1,0 +1,270 @@
+.TH TINYSH 1 "2026-12-12" "tinysh 0.4.2" "User Commands"
+.SH NAME
+tinysh \- small fish-flavoured, bash-like shell
+.SH SYNOPSIS
+.B tinysh
+.RB [ \-c
+.IR command ]
+.RI [ script ]
+.br
+.B tinysh
+.BR \-\-help " | " \-\-version
+.SH DESCRIPTION
+.B tinysh
+is a small, dependency-free interactive and scripting shell.  It provides the
+everyday bash features \(em quoting, variables, pipelines, redirections,
+command lists, and globbing \(em together with a fish-style line editor that
+offers syntax highlighting, inline history autosuggestions, and reverse
+history search.
+.PP
+When standard input and output are both terminals,
+.B tinysh
+runs an interactive read-eval-print loop.  Otherwise it reads commands from
+standard input.  A script file or a
+.B \-c
+command string may also be supplied.
+.SH OPTIONS
+.TP
+.BI \-c " command"
+Execute
+.I command
+and exit.  The exit status is the status of the last command executed.
+.TP
+.B \-\-
+Treat the following argument as a script file name, even if it begins with a
+dash.
+.TP
+.BR \-h ", " \-\-help
+Print a short usage message and exit.
+.TP
+.B \-\-version
+Print the version and exit.
+.SH SYNTAX
+Commands are separated by
+.BR ; ,
+.BR && ,
+or
+.BR || .
+A command may be a pipeline of commands joined by
+.BR | .
+A trailing
+.B &
+runs the command in the background.
+.PP
+Words may be quoted with single quotes, double quotes, or backslash escapes.
+Single quotes preserve everything literally.  Double quotes expand variables
+and process
+.BR \e ,
+.BR \e$ ,
+and
+.BR \e" .
+Unquoted expansions are split on whitespace and globbed.
+.PP
+Supported expansions are
+.BR $VAR ,
+.BR ${VAR} ,
+.BR $? ,
+.BR $$ ,
+.BR $! ,
+.BR ~ ,
+and
+.BR ~user .
+Globbing supports
+.BR * ,
+.BR ? ,
+and
+.BR [] .
+Comments begin with
+.B #
+and run to the end of the line.
+.PP
+Redirections are
+.BR < ,
+.BR > ,
+.BR >> ,
+.BR 2> ,
+.BR 2>> ,
+.BR 2>&1 ,
+.BR >&2 ,
+.BR &> ,
+and
+.BR &>> .
+File-descriptor prefixes such as
+.B 2>
+are accepted.  Here-documents and here-strings are not supported.
+.PP
+Assignments of the form
+.B NAME=value
+set exported variables.
+.B export NAME=value
+and
+.B unset NAME
+are also accepted.  A command prefix assignment such as
+.B "FOO=bar cmd"
+is not supported; export the variable first.
+.SH BUILTINS
+.TP
+.B cd " [" dir "]"
+Change directory.
+.B cd \-
+returns to the previous directory.
+.TP
+.B pwd
+Print the current directory.
+.TP
+.BI exit " [" status ]
+Exit the shell with
+.I status
+or the last command's status.
+.TP
+.BI export " [" name=value ...]
+Set exported variables, or print the environment with no arguments.
+.TP
+.BI unset " " name ...
+Remove variables.
+.TP
+.BI history " [" \-c ]
+Print the history list, or clear it with
+.BR \-c .
+.TP
+.B help
+Print a short syntax summary.
+.TP
+.B wait " [" pid ...]
+Wait for background jobs and return their status.
+.TP
+.B true
+Return success.
+.TP
+.B false
+Return failure.
+.SH PROMPT
+The prompt is taken from
+.BR PS1 .
+The default is a coloured
+.B \ew \e$
+prompt.  Supported escapes are
+.BR \ew ,
+.BR \eW ,
+.BR \eu ,
+.BR \eh ,
+.BR \eH ,
+.BR \e$ ,
+.BR \en ,
+.BR \et ,
+.BR \ed ,
+.BR \e! ,
+.BR \es ,
+.BR \ee ,
+octal escapes such as
+.BR \e033 ,
+and the non-printing markers
+.B \e[
+and
+.BR \e] .
+.PP
+Set
+.B NO_COLOR
+to disable the coloured default prompt, syntax highlighting, and inline
+history suggestions.
+.SH LINE EDITING
+The interactive editor supports cursor keys, Home, End, Delete, and the usual
+control keys:
+.BR Ctrl-A ,
+.BR Ctrl-E ,
+.BR Ctrl-B ,
+.BR Ctrl-F ,
+.BR Ctrl-K ,
+.BR Ctrl-L ,
+.BR Ctrl-U ,
+.BR Ctrl-W .
+Up and Down browse history.
+.B Ctrl-R
+starts a reverse history search; repeat it to cycle older matches.
+.B Tab
+completes commands and file names.
+.PP
+History suggestions appear in grey while typing.  Accept one with Right,
+.BR Ctrl-F ,
+or End.  The editor works on bytes; UTF-8 text displays but cursor movement
+and deletion are byte-oriented.
+.SH FILES
+.TP
+.I ~/.tinysh_history
+Default history file.  It is loaded at startup and saved on exit.
+.SH ENVIRONMENT
+.TP
+.B HOME
+Used for
+.BR ~
+expansion, the default
+.B cd
+target, and the default history path.
+.TP
+.B PATH
+Used to locate commands and to build completion candidates.
+.TP
+.B PS1
+Prompt string.
+.TP
+.B PWD
+Updated after a successful
+.BR cd .
+.TP
+.B OLDPWD
+Previous directory, used by
+.BR "cd \-" .
+.TP
+.B TINYSH_HISTORY
+Overrides the history file path.
+.TP
+.B NO_COLOR
+Disables colours and inline suggestions.
+.SH EXIT STATUS
+The exit status is the status of the last command run.  A syntax error returns
+2.  The
+.B exit
+builtin returns the requested status.  Command-not-found returns 127, and a
+command that cannot be executed returns 126.
+.SH LIMITS
+This is intentionally not full bash.  It has no job control
+.RB ( Ctrl-Z ,
+.BR fg ,
+.BR bg ,
+.BR jobs );
+no command substitution
+.BR $(...) ,
+arithmetic
+.BR $((...)) ,
+arrays, functions, aliases,
+.BR source ,
+here-documents, or history expansion
+.RB ( !! ,
+.BR !$ );
+no positional parameters
+.RB ( $1 ,
+.BR $@ )
+or parameter-expansion operators such as
+.BR ${VAR:-default} .
+.PP
+Interactive input is single-line; there is no
+.B PS2
+continuation prompt.  Scripts and
+.B \-c
+strings may span lines and use backslash continuations.
+.B IFS
+is fixed to whitespace.  Tab completion inserts names literally, so names
+containing spaces may need to be quoted manually.
+.SH SEE ALSO
+.BR bash (1),
+.BR fish (1),
+.BR sh (1)
+.SH LICENSE
+The tinysh License 1.0: use, modification, and redistribution (including
+forks) are permitted, but the software and its derivatives may not be sold.
+See the
+.I LICENSE
+file distributed with tinysh.  This is not an OSI-approved open-source
+license.
+.SH AUTHORS
+wdsadf132456789 <sebastiankropkdlowski23@gmail.com> and contributors.
