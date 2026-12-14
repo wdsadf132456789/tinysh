@@ -68,6 +68,7 @@ check: tinysh
 	@test "$$(printf 'echo piped\n' | ./tinysh)" = "piped" || { echo "check failed: stdin"; exit 1; }
 	@test "$$(./tinysh -c 'type cd')" = "cd is a tinysh builtin" || { echo "check failed: type builtin"; exit 1; }
 	@./tinysh -c 'type definitely-not-a-command-xyz' >/dev/null 2>&1; test $$? -ne 0 || { echo "check failed: type missing"; exit 1; }
+	@test "$$(printf 'echo hello \\\nworld\n' | ./tinysh)" = "hello world" || { echo "check failed: line continuation"; exit 1; }
 	@./tinysh --version | grep -q "tinysh " || { echo "check failed: --version"; exit 1; }
 	@./tinysh --help | grep -q "usage:" || { echo "check failed: --help"; exit 1; }
 	@echo "all checks passed"

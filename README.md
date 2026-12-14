@@ -174,8 +174,8 @@ This is intentionally not full bash:
   aliases, `source`, here-documents, or history expansion (`!!`, `!$`).
 - No positional parameters (`$1`, `$@`) or parameter-expansion operators such
   as `${VAR:-default}`.
-- Interactive input is single-line; there is no `PS2` continuation prompt.
-  Scripts and `-c` strings may span lines and use `\` continuations.
+- Interactive input supports `\` line continuation (the follow-up prompt is `> `).
+  Scripts and `-c` strings may also span lines and use `\` continuations.
 - `IFS` is fixed to whitespace; no custom field separators.
 - The line editor is ASCII-oriented. UTF-8 text displays, but cursor movement
   and deletion operate on bytes.

@@ -320,17 +320,61 @@ static int run_file(const char *path) {
     return status;
 }
 
+static int ends_with_line_continuation(const char *s) {
+    size_t len = strlen(s);
+    size_t bs = 0;
+    while (bs < len && s[len - 1 - bs] == '\\')
+        bs++;
+    return (bs % 2) == 1;
+}
+
+static char *read_interactive_line(void) {
+    char *prompt = make_prompt();
+    if (!prompt)
+        prompt = strdup("tinysh> ");
+    char *line = line_read(prompt ? prompt : "tinysh> ");
+    free(prompt);
+    if (!line)
+        return NULL;
+
+    size_t cap = strlen(line) + 1;
+    size_t len = strlen(line);
+    char *buf = line;
+
+    while (ends_with_line_continuation(buf)) {
+        char *more = line_read("> ");
+        if (!more)
+            break;
+        size_t more_len = strlen(more);
+        size_t need = len + 1 + more_len + 1;
+        if (need > cap) {
+            size_t ncap = cap ? cap * 2 : 64;
+            while (ncap < need)
+                ncap *= 2;
+            char *tmp = realloc(buf, ncap);
+            if (!tmp) {
+                free(more);
+                return buf;
+            }
+            buf = tmp;
+            cap = ncap;
+        }
+        buf[len++] = '\n';
+        memcpy(buf + len, more, more_len + 1);
+        len += more_len;
+        free(more);
+    }
+
+    return buf;
+}
+
 static int repl(void) {
     g_interactive = 1;
     char *hist = history_path();
     line_history_load(hist);
 
     for (;;) {
-        char *prompt = make_prompt();
-        if (!prompt)
-            prompt = strdup("tinysh> ");
-        char *line = line_read(prompt ? prompt : "tinysh> ");
-        free(prompt);
+        char *line = read_interactive_line();
         if (!line)
             break;
         if (*line) {
