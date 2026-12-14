@@ -62,8 +62,11 @@ install-opt: tinysh
 
 install-all: install install-local install-opt
 
-# Checks origin for updates; if behind, pulls, rebuilds, and reinstalls
-# to every known install location that already exists on this system.
+# Checks origin for updates; if behind, pulls, rebuilds, and reinstalls.
+# UPDATE_PATHS controls where to install; UPDATE_FORCE=1 installs even if missing.
+UPDATE_PATHS ?= "$(DESTDIR)$(PREFIX)/bin/tinysh" "$(HOME)/.local/tinysh" "/opt/tinysh"
+UPDATE_FORCE ?= 0
+
 update:
 	@set -e; \
 	if ! command -v git >/dev/null 2>&1; then \
@@ -87,8 +90,8 @@ update:
 	rm -f $(OBJ) tinysh tinysh-debug; \
 	$(MAKE) tinysh; \
 	installed=0; \
-	for p in "$(DESTDIR)$(PREFIX)/bin/tinysh" "$(HOME)/.local/tinysh" "/opt/tinysh"; do \
-		if [ -e "$$p" ]; then \
+	for p in $(UPDATE_PATHS); do \
+		if [ -e "$$p" ] || [ "$(UPDATE_FORCE)" = "1" ]; then \
 			install -Dm755 tinysh "$$p"; \
 			echo "installed: $$p"; \
 			installed=1; \
@@ -98,6 +101,9 @@ update:
 		echo "built updated tinysh, but no existing install location was found."; \
 		echo "Install with: sudo make install  |  make install-local  |  sudo make install-opt"; \
 	fi
+
+update-local:
+	@$(MAKE) --no-print-directory update UPDATE_PATHS='"$(HOME)/.local/tinysh"' UPDATE_FORCE=1
 
 check: tinysh
 	@test "$$(./tinysh -c 'echo ok')" = "ok" || { echo "check failed: echo"; exit 1; }
@@ -123,10 +129,11 @@ help:
 	@echo "  make install      install to PREFIX (default /usr)"
 	@echo "  make install-local|install-opt|install-all"
 	@echo "  make update       check git, pull/rebuild if needed, reinstall existing installs"
+	@echo "  make update-local check git, pull/rebuild if needed, install to ~/.local/tinysh"
 	@echo "  make dist         source tarball with LICENSE"
 	@echo "  make clean"
 
 clean:
 	rm -f $(OBJ) $(DOBJ) tinysh tinysh-debug && rm -rf .dist-tmp
 
-.PHONY: clean check debug fast help install install-local install-opt install-all update dist
+.PHONY: clean check debug fast help install install-local install-opt install-all update update-local dist
