@@ -28,7 +28,7 @@
 
 static const char *const complete_builtins[] = {
     "cd", "pwd", "exit", "export", "unset",
-    "history", "help", "wait", "true", "false", NULL
+    "history", "help", "wait", "type", "true", "false", NULL
 };
 
 static int g_color = 1;

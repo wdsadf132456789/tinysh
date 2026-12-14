@@ -28,6 +28,7 @@ static const char *const builtins[] = {
     "wait",
     "true",
     "false",
+    "type",
     NULL
 };
 
@@ -401,18 +402,68 @@ static int builtin_history(const Command *cmd) {
     return 1;
 }
 
+static int builtin_type(const Command *cmd) {
+    int status = 0;
+    for (int i = 1; i < cmd->argc; i++) {
+        const char *name = cmd->argv[i];
+        if (is_builtin(name)) {
+            printf("%s is a tinysh builtin\n", name);
+            continue;
+        }
+        const char *path = getenv("PATH");
+        if (!path || !*path)
+            path = "/usr/bin:/bin";
+        char buf[PATH_MAX];
+        int found = 0;
+        const char *p = path;
+        while (*p) {
+            const char *colon = strchr(p, ':');
+            size_t n = colon ? (size_t)(colon - p) : strlen(p);
+            if (n == 0) {
+                buf[0] = '.';
+                buf[1] = '\0';
+            } else if (n < sizeof(buf)) {
+                memcpy(buf, p, n);
+                buf[n] = '\0';
+            } else {
+                p = colon ? colon + 1 : p + strlen(p);
+                continue;
+            }
+            char full[PATH_MAX];
+            int r = snprintf(full, sizeof(full), "%s/%s", buf, name);
+            if (r > 0 && (size_t)r < sizeof(full) && access(full, X_OK) == 0) {
+                printf("%s is %s\n", name, full);
+                found = 1;
+                break;
+            }
+            if (!colon)
+                break;
+            p = colon + 1;
+        }
+        if (!found) {
+            fprintf(stderr, "tinysh: type: %s: not found\n", name);
+            status = 1;
+        }
+    }
+    if (cmd->argc == 1)
+        return 0;
+    return status;
+}
+
 static int builtin_help(void) {
     puts("tinysh - a small bash-flavoured shell");
     puts("");
+    puts("Usage:   tinysh [-c command] [script]");
     puts("Syntax:  cmd arg... | cmd... > file 2>&1 &  ;  &&  ||");
     puts("         'single' \"double\" quotes, \\ escapes, $VAR, ${VAR}, $?, $$, $!, ~");
     puts("         <, >, >>, 2>, 2>>, 2>&1, &>, globbing with * ? []");
-    puts("Builtins: cd pwd exit export unset history help wait true false");
+    puts("Builtins: cd pwd exit export unset history help wait type true false");
     puts("Assignments: NAME=value, export NAME=value, unset NAME");
     puts("Prompt:  PS1 (default: \\w \\$), supports \\w \\W \\u \\h \\H \\$ \\n \\t \\! \\[ \\]");
     puts("History: up/down, Ctrl-R search, autosuggestions (Right/Ctrl-F/End)");
     puts("         persisted in $TINYSH_HISTORY or ~/.tinysh_history");
     puts("Edit:    fish-style colours; NO_COLOR disables colours and suggestions");
+    puts("Options: --help  --version");
     return 0;
 }
 
@@ -436,6 +487,8 @@ int run_builtin(const Command *cmd) {
         return builtin_help();
     if (strcmp(name, "wait") == 0)
         return builtin_wait(cmd);
+    if (strcmp(name, "type") == 0)
+        return builtin_type(cmd);
     if (strcmp(name, "true") == 0)
         return 0;
     if (strcmp(name, "false") == 0)

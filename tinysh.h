@@ -1,6 +1,8 @@
 #ifndef TINYSH_H
 #define TINYSH_H
 
+#define TINYSH_VERSION "0.4.2"
+
 #define MAX_ARGS 64
 #define MAX_CMDS 16
 #define MAX_REDIRS 16

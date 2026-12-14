@@ -143,7 +143,7 @@ echo hi 2>&1 | wc -l
 **Builtins**
 
 `cd` (including `cd -`), `pwd`, `exit`, `export`, `unset`, `history`,
-`help`, `wait`, `true`, `false`.
+`help`, `wait`, `type`, `true`, `false`.
 
 `NAME=value` and `NAME=value OTHER=value` set exported variables. Command
 prefix assignments such as `FOO=bar cmd` are not supported; use

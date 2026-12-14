@@ -351,7 +351,12 @@ static void usage(void) {
     puts("usage: tinysh [-c command] [script]");
     puts("       tinysh --help | --version");
     puts("");
-    puts("A small bash-flavoured shell. See the help builtin for syntax.");
+    puts("Options:");
+    puts("  -c command   Execute a command string and exit");
+    puts("  --help       Show this help and exit");
+    puts("  --version    Show version and exit");
+    puts("");
+    puts("A small bash-flavoured shell. Run 'help' inside tinysh for syntax.");
 }
 
 static void init_pwd(void) {
@@ -382,7 +387,7 @@ int main(int argc, char **argv) {
             return 0;
         }
         if (strcmp(arg, "--version") == 0) {
-            puts("tinysh 0.4.2");
+            puts("tinysh " TINYSH_VERSION);
             return 0;
         }
         if (strcmp(arg, "--") == 0) {
