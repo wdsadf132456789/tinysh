@@ -62,6 +62,43 @@ install-opt: tinysh
 
 install-all: install install-local install-opt
 
+# Checks origin for updates; if behind, pulls, rebuilds, and reinstalls
+# to every known install location that already exists on this system.
+update:
+	@set -e; \
+	if ! command -v git >/dev/null 2>&1; then \
+		echo "update: git is required" >&2; exit 1; \
+	fi; \
+	branch=$$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo main); \
+	remote=$${REMOTE:-origin}; \
+	echo "checking for updates ($$remote/$$branch)..."; \
+	git fetch "$$remote" "$$branch"; \
+	local=$$(git rev-parse HEAD); \
+	remote_head=$$(git rev-parse "$$remote/$$branch" 2>/dev/null || true); \
+	if [ -z "$$remote_head" ]; then \
+		echo "update: could not resolve $$remote/$$branch" >&2; exit 1; \
+	fi; \
+	if [ "$$local" = "$$remote_head" ]; then \
+		echo "tinysh is already up to date ($$local)"; \
+		exit 0; \
+	fi; \
+	echo "update available: $$local -> $$remote_head"; \
+	git pull --ff-only "$$remote" "$$branch"; \
+	rm -f $(OBJ) tinysh tinysh-debug; \
+	$(MAKE) tinysh; \
+	installed=0; \
+	for p in "$(DESTDIR)$(PREFIX)/bin/tinysh" "$(HOME)/.local/tinysh" "/opt/tinysh"; do \
+		if [ -e "$$p" ]; then \
+			install -Dm755 tinysh "$$p"; \
+			echo "installed: $$p"; \
+			installed=1; \
+		fi; \
+	done; \
+	if [ "$$installed" -eq 0 ]; then \
+		echo "built updated tinysh, but no existing install location was found."; \
+		echo "Install with: sudo make install  |  make install-local  |  sudo make install-opt"; \
+	fi
+
 check: tinysh
 	@test "$$(./tinysh -c 'echo ok')" = "ok" || { echo "check failed: echo"; exit 1; }
 	@./tinysh -c 'exit 3'; test $$? -eq 3 || { echo "check failed: exit status"; exit 1; }
@@ -85,10 +122,11 @@ help:
 	@echo "  make check        run smoke tests"
 	@echo "  make install      install to PREFIX (default /usr)"
 	@echo "  make install-local|install-opt|install-all"
+	@echo "  make update       check git, pull/rebuild if needed, reinstall existing installs"
 	@echo "  make dist         source tarball with LICENSE"
 	@echo "  make clean"
 
 clean:
 	rm -f $(OBJ) $(DOBJ) tinysh tinysh-debug && rm -rf .dist-tmp
 
-.PHONY: clean check debug fast help install install-local install-opt install-all dist
+.PHONY: clean check debug fast help install install-local install-opt install-all update dist
