@@ -17,7 +17,7 @@ history, completion, a real prompt — without trying to be a full bash clone.
 - **Binary:** single executable (`tinysh`), no runtime dependencies
 - **History file:** `$TINYSH_HISTORY` or `~/.tinysh_history` (saved on exit)
 - **Editor features:** raw-mode line editing, Fish-style syntax highlighting,
-  inline history autosuggestions, `Ctrl-R` reverse search, tab completion
+  inline history autosuggestions, `Ctrl-R` reverse search, tab completion, `PS2` continuation prompts
 - **Key limits:** no job control (`fg`/`bg`/`jobs`), no command substitution,
   no arrays/functions/aliases/heredocs/history expansion
 
@@ -149,12 +149,14 @@ echo hi 2>&1 | wc -l
 prefix assignments such as `FOO=bar cmd` are not supported; use
 `export FOO=bar` first.
 
-**Prompt (`PS1`)**
+**Prompt (`PS1`, `PS2`)**
 
-The default is a colored `\w \$ `. Set `PS1` to customize it:
+The default primary prompt is a colored `\w \$ `. The continuation prompt
+(`PS2`) defaults to `> ` and is used for `\` line continuations.
 
 ```sh
 export PS1='\u@\h:\w\$ '
+export PS2='... '
 ```
 
 Supported escapes: `\w`, `\W`, `\u`, `\h`, `\H`, `\$`, `\n`, `\t`, `\d`,
@@ -174,7 +176,8 @@ This is intentionally not full bash:
   aliases, `source`, here-documents, or history expansion (`!!`, `!$`).
 - No positional parameters (`$1`, `$@`) or parameter-expansion operators such
   as `${VAR:-default}`.
-- Interactive input supports `\` line continuation (the follow-up prompt is `> `).
+- Interactive input supports `\` line continuation. The follow-up prompt uses
+  `PS2` (default: `> `).
   Scripts and `-c` strings may also span lines and use `\` continuations.
 - `IFS` is fixed to whitespace; no custom field separators.
 - The line editor is ASCII-oriented. UTF-8 text displays, but cursor movement

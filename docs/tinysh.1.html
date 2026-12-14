@@ -310,13 +310,15 @@ builtin or an executable found in <b>PATH</b>.</p>
 </h2>
 
 
-<p style="margin-left:6%; margin-top: 1em">The prompt is
-taken from <b>PS1</b>. The default is a coloured <b>\w
-\$</b> prompt. Supported escapes are <b>\w</b>, <b>\W</b>,
-<b>\u</b>, <b>\h</b>, <b>\H</b>, <b>\$</b>, <b>\n</b>,
-<b>\t</b>, <b>\d</b>, <b>\!</b>, <b>\s</b>, <b>\e</b>, octal
-escapes such as <b>\033</b>, and the non-printing markers
-<b>\[</b> and <b>\]</b>.</p>
+<p style="margin-left:6%; margin-top: 1em">The primary
+prompt is taken from <b>PS1</b>. The default is a coloured
+<b>\w \$</b> prompt. The continuation prompt is taken from
+<b>PS2</b> (default: <b>&gt; </b>) and is shown for
+<b>\</b> line continuations. Supported escapes are
+<b>\w</b>, <b>\W</b>, <b>\u</b>, <b>\h</b>, <b>\H</b>,
+<b>\$</b>, <b>\n</b>, <b>\t</b>, <b>\d</b>, <b>\!</b>,
+<b>\s</b>, <b>\e</b>, octal escapes such as <b>\033</b>, and
+the non-printing markers <b>\[</b> and <b>\]</b>.</p>
 
 <p style="margin-left:6%; margin-top: 1em">Set
 <b>NO_COLOR</b> to disable the coloured default prompt,
@@ -395,7 +397,18 @@ build completion candidates.</p></td></tr>
 <td width="85%">
 
 
-<p style="margin-top: 1em">Prompt string.</p></td></tr>
+<p style="margin-top: 1em">Primary prompt string.</p></td></tr>
+<tr valign="top" align="left">
+<td width="6%"></td>
+<td width="5%">
+
+
+<p style="margin-top: 1em"><b>PS2</b></p></td>
+<td width="4%"></td>
+<td width="85%">
+
+
+<p style="margin-top: 1em">Continuation prompt string used for <b>\</b> line continuations.</p></td></tr>
 <tr valign="top" align="left">
 <td width="6%"></td>
 <td width="5%">
@@ -452,10 +465,11 @@ parameter-expansion operators such as
 <b>${VAR:-default}</b>.</p>
 
 <p style="margin-left:6%; margin-top: 1em">Interactive
-input is single-line; there is no <b>PS2</b> continuation
-prompt. Scripts and <b>-c</b> strings may span lines and use
-backslash continuations. <b>IFS</b> is fixed to whitespace.
-Tab completion inserts names literally, so names containing
+input supports <b>\</b> line continuation. The follow-up
+prompt uses <b>PS2</b> (default: <b>&gt; </b>). Scripts and
+<b>-c</b> strings may also span lines and use backslash
+continuations. <b>IFS</b> is fixed to whitespace. Tab
+completion inserts names literally, so names containing
 spaces may need to be quoted manually.</p>
 
 <h2>SEE ALSO

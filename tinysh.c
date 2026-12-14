@@ -73,11 +73,11 @@ static const char *default_ps1(void) {
     return "\\w \\$ ";
 }
 
-static char *make_prompt(void) {
-    const char *ps1 = getenv("PS1");
-    if (!ps1 || !*ps1)
-        ps1 = default_ps1();
+static const char *default_ps2(void) {
+    return "> ";
+}
 
+static char *render_prompt(const char *fmt) {
     char out[4096];
     size_t len = 0;
     out[0] = '\0';
@@ -92,7 +92,7 @@ static char *make_prompt(void) {
         host[0] = '\0';
     host[sizeof host - 1] = '\0';
 
-    for (const char *p = ps1; *p; p++) {
+    for (const char *p = fmt; *p; p++) {
         if (*p != '\\') {
             prompt_addc(out, sizeof out, &len, *p);
             continue;
@@ -189,6 +189,20 @@ static char *make_prompt(void) {
     }
 
     return strdup(out);
+}
+
+static char *make_prompt(void) {
+    const char *ps1 = getenv("PS1");
+    if (!ps1 || !*ps1)
+        ps1 = default_ps1();
+    return render_prompt(ps1);
+}
+
+static char *make_ps2_prompt(void) {
+    const char *ps2 = getenv("PS2");
+    if (!ps2 || !*ps2)
+        ps2 = default_ps2();
+    return render_prompt(ps2);
 }
 
 static char *history_path(void) {
@@ -342,7 +356,9 @@ static char *read_interactive_line(void) {
     char *buf = line;
 
     while (ends_with_line_continuation(buf)) {
-        char *more = line_read("> ");
+        char *ps2 = make_ps2_prompt();
+        char *more = line_read(ps2 ? ps2 : "> ");
+        free(ps2);
         if (!more)
             break;
         size_t more_len = strlen(more);

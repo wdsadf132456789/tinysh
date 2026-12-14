@@ -143,11 +143,19 @@ Return success.
 .B false
 Return failure.
 .SH PROMPT
-The prompt is taken from
+The primary prompt is taken from
 .BR PS1 .
 The default is a coloured
 .B \ew \e$
-prompt.  Supported escapes are
+prompt.
+The continuation prompt is taken from
+.BR PS2
+(default:
+.BR "> " )
+and is shown for
+.B \e
+line continuations.
+Supported escapes are
 .BR \ew ,
 .BR \eW ,
 .BR \eu ,
@@ -209,7 +217,12 @@ target, and the default history path.
 Used to locate commands and to build completion candidates.
 .TP
 .B PS1
-Prompt string.
+Primary prompt string.
+.TP
+.B PS2
+Continuation prompt string used for
+.B \e
+line continuations.
 .TP
 .B PWD
 Updated after a successful

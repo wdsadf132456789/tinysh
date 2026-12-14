@@ -459,7 +459,7 @@ static int builtin_help(void) {
     puts("         <, >, >>, 2>, 2>>, 2>&1, &>, globbing with * ? []");
     puts("Builtins: cd pwd exit export unset history help wait type true false");
     puts("Assignments: NAME=value, export NAME=value, unset NAME");
-    puts("Prompt:  PS1 (default: \\w \\$), supports \\w \\W \\u \\h \\H \\$ \\n \\t \\! \\[ \\]");
+    puts("Prompt:  PS1 (default: \\w \\$), PS2 (default: '> '); supports \\w \\W \\u \\h \\H \\$ \\n \\t \\! \\[ \\]");
     puts("History: up/down, Ctrl-R search, autosuggestions (Right/Ctrl-F/End)");
     puts("         persisted in $TINYSH_HISTORY or ~/.tinysh_history");
     puts("Edit:    fish-style colours; NO_COLOR disables colours and suggestions");
