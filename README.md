@@ -98,7 +98,8 @@ The package ships `tinysh.install`, which registers `/usr/bin/tinysh` in
 `tinysh-0.5-1-x86_64.pkg.tar.zst`.
 
 The `PKGBUILD` downloads the tarball for tag `v0.5` from GitHub and pins it with
-SHA-256, SHA-512, and BLAKE2b checksums in `PKGBUILD`/`.SRCINFO`.
+SHA-256, SHA-512, and BLAKE2b checksums (mirrored in `.SRCINFO`). A BLAKE3
+checksum is verified in `check()` when `b3sum` is installed.
 
 For a local checkout without makepkg:
 
