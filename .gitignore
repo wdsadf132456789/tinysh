@@ -8,3 +8,9 @@ src/
 pkg/
 .dist-tmp/
 /Makefile
+boot/boot.o
+boot/BOOTX64.EFI
+boot/BOOTX64.EFI.signed
+boot/sb.key
+boot/sb.crt
+boot/sb.cer
