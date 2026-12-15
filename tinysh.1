@@ -232,6 +232,25 @@ History suggestions appear in grey while typing.  Accept one with Right,
 .BR Ctrl-F ,
 or End.  The editor works on bytes; UTF-8 text displays but cursor movement
 and deletion are byte-oriented.
+.SH INSTALLATION
+Build from source with
+.B ./configure
+followed by
+.BR make ;
+see the README for the install targets.
+On Arch Linux, the included
+.B PKGBUILD
+builds the
+.B v0.5
+release tarball with pinned SHA-256, SHA-512, and BLAKE2b checksums:
+.PP
+.nf
+makepkg -si
+.fi
+.PP
+The packaging files are maintained on the
+.B makepkg
+branch of the repository.
 .SH FILES
 .TP
 .I ~/.tinysh_history
@@ -301,9 +320,11 @@ no positional parameters
 or parameter-expansion operators such as
 .BR ${VAR:-default} .
 .PP
-Interactive input is single-line; there is no
-.B PS2
-continuation prompt.  Scripts and
+Interactive input supports
+.B \e
+line continuations; the follow-up prompt is taken from
+.BR PS2 .
+Scripts and
 .B \-c
 strings may span lines and use backslash continuations.
 .B IFS

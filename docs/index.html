@@ -95,8 +95,11 @@
   <p><a class="btn" href="tinysh.1.html">Read the man page</a></p>
 
   <h2>Install</h2>
-  <p>Arch package:</p>
-  <pre><code>makepkg -si</code></pre>
+  <p>Arch package (the <code>PKGBUILD</code> builds the v0.5 tarball with pinned
+  checksums; packaging sources are on the <code>makepkg</code> branch):</p>
+  <pre><code>git clone -b makepkg https://github.com/wdsadf132456789/tinysh.git
+cd tinysh
+makepkg -si</code></pre>
   <p>Or from source:</p>
   <pre><code>./configure
 make

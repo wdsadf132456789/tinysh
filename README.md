@@ -81,10 +81,13 @@ Installed builds include `tinysh.1`, so `man tinysh` works after
 
 ## Arch package
 
-A `PKGBUILD` is included. It builds from this git repository and installs the
-binary to `/usr/bin/tinysh`:
+A `PKGBUILD` is included. It builds the `v0.5` release tarball and installs the
+binary to `/usr/bin/tinysh`. The packaging files are also maintained on the
+`makepkg` branch of this repository:
 
 ```sh
+git clone -b makepkg https://github.com/wdsadf132456789/tinysh.git
+cd tinysh
 makepkg -si        # builds the package and installs /usr/bin/tinysh
 ```
 
@@ -94,8 +97,8 @@ The package ships `tinysh.install`, which registers `/usr/bin/tinysh` in
 `makepkg -f` builds the package without installing it. The result is
 `tinysh-0.5-1-x86_64.pkg.tar.zst`.
 
-The `PKGBUILD` builds from the release tarball for tag `v0.5` and pins it with
-both SHA-256 and BLAKE2b checksums.
+The `PKGBUILD` downloads the tarball for tag `v0.5` from GitHub and pins it with
+SHA-256, SHA-512, and BLAKE2b checksums in `PKGBUILD`/`.SRCINFO`.
 
 For a local checkout without makepkg:
 
@@ -225,7 +228,8 @@ open-source license.
 | `line.c` | line editor, history, tab completion |
 | `tinysh.h` | shared data structures and API |
 | `line.h` | line editor API |
-| `PKGBUILD` | Arch package recipe (builds tag `v0.5`) |
+| `PKGBUILD` | Arch package recipe (v0.5 tarball, pinned checksums) |
+| `.SRCINFO` | Arch metadata mirroring `PKGBUILD` |
 | `tinysh.install` | pacman hook for `/etc/shells` registration |
 | `tinysh.1` | man page |
 | `docs/` | HTML man page site published with GitHub Pages |
