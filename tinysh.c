@@ -241,33 +241,61 @@ int run_commands(const char *line, int prevalidate) {
     ParseState ps;
     parse_init(&ps, line);
 
-    Pipeline p;
+    Pipeline original;
     int status = g_last_status;
     int run = 1;
-    int r;
 
-    while ((r = parse_next(&ps, &p)) > 0) {
-        if (run) {
-            status = run_pipeline(p.cmds, p.ncmds, p.background);
-            g_last_status = status;
+    while (*ps.cursor) {
+        const char *start = ps.cursor;
+        int r = parse_next(&ps, &original);
+        if (r < 0) {
+            status = 2;
+            g_last_status = 2;
+            break;
         }
-        if (p.sep == SEP_AND)
-            run = (status == 0);
-        else if (p.sep == SEP_OR)
-            run = (status != 0);
-        else
-            run = 1;
-        free_pipeline(&p);
-        if (g_exit_requested)
+        if (r == 0)
+            break;
+
+        size_t n = (size_t)(ps.cursor - start);
+        char *seg = strndup(start, n);
+        char *expanded = seg ? expand_aliases(seg) : NULL;
+        free(seg);
+        if (!expanded) {
+            free_pipeline(&original);
+            status = 1;
+            g_last_status = 1;
+            break;
+        }
+
+        ParseState ps2;
+        parse_init(&ps2, expanded);
+        Pipeline p;
+        int r2 = parse_next(&ps2, &p);
+        if (r2 < 0) {
+            status = 2;
+            g_last_status = 2;
+        } else if (r2 > 0) {
+            if (run) {
+                status = run_pipeline(p.cmds, p.ncmds, p.background);
+                g_last_status = status;
+            }
+            int sep = p.sep;
+            free_pipeline(&p);
+
+            if (sep == SEP_AND)
+                run = (status == 0);
+            else if (sep == SEP_OR)
+                run = (status != 0);
+            else
+                run = 1;
+        }
+        free_pipeline(&original);
+        free(expanded);
+        if (g_exit_requested || r2 < 0)
             break;
     }
 
-    if (r < 0) {
-        status = 2;
-        g_last_status = 2;
-    } else {
-        g_last_status = status;
-    }
+    g_last_status = status;
     return status;
 }
 

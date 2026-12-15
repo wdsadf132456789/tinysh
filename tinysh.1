@@ -144,6 +144,16 @@ Wait for background jobs and return their status.
 Report whether each name is a builtin or an executable found in
 .BR PATH .
 .TP
+.B alias
+With no arguments, list all aliases.  With
+.I NAME
+only, print that alias.  With
+.I NAME=VALUE
+define or replace an alias.
+.TP
+.BI unalias " " name ...
+Remove aliases.
+.TP
 .B true
 Return success.
 .TP
@@ -258,7 +268,7 @@ This is intentionally not full bash.  It has no job control
 .BR jobs );
 arithmetic
 .BR $((...)) ,
-arrays, functions, aliases,
+arrays, functions,
 .BR source ,
 here-documents, or history expansion
 .RB ( !! ,

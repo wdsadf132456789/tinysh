@@ -1,3 +1,4 @@
+#include <ctype.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
@@ -29,8 +30,189 @@ static const char *const builtins[] = {
     "true",
     "false",
     "type",
+    "alias",
+    "unalias",
     NULL
 };
+
+#define MAX_ALIASES 128
+#define ALIAS_NAME_MAX 64
+
+typedef struct {
+    char name[ALIAS_NAME_MAX];
+    char *value;
+} Alias;
+
+static Alias g_aliases[MAX_ALIASES];
+static int g_naliases = 0;
+
+static int alias_valid_name(const char *s) {
+    if (!s || !*s || strlen(s) >= ALIAS_NAME_MAX)
+        return 0;
+    if (!(*s == '_' || (*s >= 'A' && *s <= 'Z') ||
+          (*s >= 'a' && *s <= 'z')))
+        return 0;
+    for (s++; *s; s++) {
+        if (!(*s == '_' || (*s >= 'A' && *s <= 'Z') ||
+              (*s >= 'a' && *s <= 'z') || (*s >= '0' && *s <= '9')))
+            return 0;
+    }
+    return 1;
+}
+
+static int alias_find(const char *name) {
+    for (int i = 0; i < g_naliases; i++) {
+        if (strcmp(g_aliases[i].name, name) == 0)
+            return i;
+    }
+    return -1;
+}
+
+static const char *alias_get(const char *name) {
+    int i = alias_find(name);
+    return i >= 0 ? g_aliases[i].value : NULL;
+}
+
+static int alias_define(const char *name, const char *value) {
+    if (!alias_valid_name(name)) {
+        fprintf(stderr, "tinysh: alias: %s: invalid name\n", name);
+        return 1;
+    }
+    int i = alias_find(name);
+    if (i < 0) {
+        if (g_naliases >= MAX_ALIASES) {
+            fprintf(stderr, "tinysh: alias: too many aliases\n");
+            return 1;
+        }
+        i = g_naliases++;
+        snprintf(g_aliases[i].name, sizeof g_aliases[i].name, "%s", name);
+        g_aliases[i].value = NULL;
+    }
+    char *dup = strdup(value);
+    if (!dup)
+        return 1;
+    free(g_aliases[i].value);
+    g_aliases[i].value = dup;
+    return 0;
+}
+
+static int alias_remove(const char *name) {
+    int i = alias_find(name);
+    if (i < 0) {
+        fprintf(stderr, "tinysh: unalias: %s: not found\n", name);
+        return 1;
+    }
+    free(g_aliases[i].value);
+    memmove(&g_aliases[i], &g_aliases[i + 1],
+            (size_t)(g_naliases - i - 1) * sizeof g_aliases[0]);
+    g_naliases--;
+    return 0;
+}
+
+static int is_alias_sep(unsigned char c) {
+    return c == ';' || c == '|' || c == '&' || c == '\n' ||
+           isspace(c) != 0;
+}
+
+static int is_alias_cmd_sep(unsigned char c) {
+    return c == ';' || c == '|' || c == '&' || c == '\n';
+}
+
+/* One expansion pass: replace alias words at command positions. */
+static char *alias_pass(const char *line) {
+    size_t cap = strlen(line) * 4 + 64;
+    char *out = malloc(cap);
+    if (!out)
+        return NULL;
+    size_t len = 0;
+    const char *p = line;
+    int at_cmd = 1;
+    char quote = 0;
+
+    out[0] = '\0';
+    while (*p) {
+        unsigned char c = (unsigned char)*p;
+        if (quote) {
+            if (c == '\\' && quote == '"' && p[1]) {
+                if (len + 2 >= cap) { free(out); return NULL; }
+                out[len++] = *p++;
+                out[len++] = *p++;
+                continue;
+            }
+            if (c == quote)
+                quote = 0;
+            if (len + 1 >= cap) { free(out); return NULL; }
+            out[len++] = *p++;
+            continue;
+        }
+        if (c == '\'' || c == '"') {
+            quote = (char)c;
+            if (len + 1 >= cap) { free(out); return NULL; }
+            out[len++] = *p++;
+            at_cmd = 0;
+            continue;
+        }
+        if (c == '\\' && p[1]) {
+            if (len + 2 >= cap) { free(out); return NULL; }
+            out[len++] = *p++;
+            out[len++] = *p++;
+            at_cmd = 0;
+            continue;
+        }
+        if (at_cmd && !is_alias_sep(c)) {
+            const char *start = p;
+            while (*p && !is_alias_sep((unsigned char)*p))
+                p++;
+            size_t n = (size_t)(p - start);
+            char word[ALIAS_NAME_MAX];
+            if (n < sizeof word) {
+                memcpy(word, start, n);
+                word[n] = '\0';
+                const char *val = alias_get(word);
+                if (val) {
+                    size_t vlen = strlen(val);
+                    if (len + vlen >= cap) { free(out); return NULL; }
+                    memcpy(out + len, val, vlen);
+                    len += vlen;
+                    out[len] = '\0';
+                    at_cmd = 1;  /* replacement may begin with another alias */
+                    continue;
+                }
+            }
+            if (len + n >= cap) { free(out); return NULL; }
+            memcpy(out + len, start, n);
+            len += n;
+            out[len] = '\0';
+            at_cmd = 0;
+            continue;
+        }
+        if (len + 1 >= cap) { free(out); return NULL; }
+        out[len++] = *p++;
+        out[len] = '\0';
+        if (is_alias_cmd_sep(c))
+            at_cmd = 1;
+    }
+    out[len] = '\0';
+    return out;
+}
+
+char *expand_aliases(const char *line) {
+    if (g_naliases == 0)
+        return strdup(line);
+    char *cur = strdup(line);
+    if (!cur)
+        return NULL;
+    for (int pass = 0; pass < 32; pass++) {
+        char *next = alias_pass(cur);
+        if (!next) { free(cur); return NULL; }
+        int same = (strcmp(next, cur) == 0);
+        free(cur);
+        cur = next;
+        if (same)
+            break;
+    }
+    return cur;
+}
 
 int is_builtin(const char *name) {
     if (!name)
@@ -450,6 +632,49 @@ static int builtin_type(const Command *cmd) {
     return status;
 }
 
+static int builtin_alias(const Command *cmd) {
+    if (cmd->argc == 1) {
+        for (int i = 0; i < g_naliases; i++)
+            printf("alias %s='%s'\n", g_aliases[i].name, g_aliases[i].value);
+        return 0;
+    }
+    int status = 0;
+    for (int i = 1; i < cmd->argc; i++) {
+        const char *arg = cmd->argv[i];
+        const char *eq = strchr(arg, '=');
+        if (!eq) {
+            const char *val = alias_get(arg);
+            if (val) {
+                printf("alias %s='%s'\n", arg, val);
+            } else {
+                fprintf(stderr, "tinysh: alias: %s: not found\n", arg);
+                status = 1;
+            }
+            continue;
+        }
+        size_t n = (size_t)(eq - arg);
+        char *name = strndup(arg, n);
+        if (!name) {
+            status = 1;
+            continue;
+        }
+        status |= alias_define(name, eq + 1);
+        free(name);
+    }
+    return status;
+}
+
+static int builtin_unalias(const Command *cmd) {
+    if (cmd->argc == 1) {
+        fprintf(stderr, "tinysh: unalias: usage: unalias name...\n");
+        return 1;
+    }
+    int status = 0;
+    for (int i = 1; i < cmd->argc; i++)
+        status |= alias_remove(cmd->argv[i]);
+    return status;
+}
+
 static int builtin_help(void) {
     puts("tinysh - a small bash-flavoured shell");
     puts("");
@@ -457,7 +682,7 @@ static int builtin_help(void) {
     puts("Syntax:  cmd arg... | cmd... > file 2>&1 &  ;  &&  ||");
     puts("         'single' \"double\" quotes, \\ escapes, $VAR, ${VAR}, $?, $$, $!, ~");
     puts("         <, >, >>, 2>, 2>>, 2>&1, &>, globbing with * ? []");
-    puts("Builtins: cd pwd exit export unset history help wait type true false");
+    puts("Builtins: cd pwd exit export unset history help wait type alias unalias true false");
     puts("Assignments: NAME=value, export NAME=value, unset NAME");
     puts("Prompt:  PS1 (default: \\w \\$), PS2 (default: '> '); supports \\w \\W \\u \\h \\H \\$ \\n \\t \\! \\[ \\]");
     puts("History: up/down, Ctrl-R search, autosuggestions (Right/Ctrl-F/End)");
@@ -489,6 +714,10 @@ int run_builtin(const Command *cmd) {
         return builtin_wait(cmd);
     if (strcmp(name, "type") == 0)
         return builtin_type(cmd);
+    if (strcmp(name, "alias") == 0)
+        return builtin_alias(cmd);
+    if (strcmp(name, "unalias") == 0)
+        return builtin_unalias(cmd);
     if (strcmp(name, "true") == 0)
         return 0;
     if (strcmp(name, "false") == 0)

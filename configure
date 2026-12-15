@@ -57,6 +57,13 @@ if grep -q 'capture_command' parser.c 2>/dev/null; then
 \t@test "$$(./tinysh -c 'echo $$(echo $$(echo nested))')" = "nested" || { echo "check failed: nested command substitution"; exit 1; }
 EOF
 fi
+if grep -q 'builtin_alias' exec.c 2>/dev/null; then
+  cat >> "$CHECK_EXTRA_FILE" <<'EOF'
+\t@test "$$(./tinysh -c 'alias hi="echo hello"; hi')" = "hello" || { echo "check failed: alias"; exit 1; }
+\t@test "$$(./tinysh -c 'alias a="echo A"; alias b="a B"; b')" = "A B" || { echo "check failed: nested alias"; exit 1; }
+\t@test "$$(./tinysh -c 'alias hi="echo hi"; unalias hi; hi' 2>&1)" != "hello" || { echo "check failed: unalias"; exit 1; }
+EOF
+fi
 CHECK_EXTRA=$(cat "$CHECK_EXTRA_FILE")
 rm -f "$CHECK_EXTRA_FILE"
 

@@ -279,6 +279,17 @@ return their status.</p>
 <p style="margin-left:15%;">Report whether each name is a
 builtin or an executable found in <b>PATH</b>.</p>
 
+<p style="margin-left:6%; margin-top: 1em"><b>alias</b></p>
+
+<p style="margin-left:15%;">With no arguments, list all aliases. With
+<i>NAME</i> only, print that alias. With <i>NAME=VALUE</i> define or replace
+an alias.</p>
+
+<p style="margin-left:6%; margin-top: 1em"><b>unalias</b>
+<i>name ...</i></p>
+
+<p style="margin-left:15%;">Remove aliases.</p>
+
 <table width="100%" border="0" rules="none" frame="void"
        cellspacing="0" cellpadding="0">
 <tr valign="top" align="left">
@@ -462,7 +473,7 @@ cannot be executed returns 126.</p>
 intentionally not full bash. It has no job control
 (<b>Ctrl-Z</b>, <b>fg</b>, <b>bg</b>, <b>jobs</b>); no
 arithmetic
-<b>$((...))</b>, arrays, functions, aliases, <b>source</b>,
+<b>$((...))</b>, arrays, functions, <b>source</b>,
 here-documents, or history expansion (<b>!!</b>, <b>!$</b>);
 no positional parameters (<b>$1</b>, <b>$@</b>) or
 parameter-expansion operators such as

@@ -19,7 +19,7 @@ history, completion, a real prompt — without trying to be a full bash clone.
 - **Editor features:** raw-mode line editing, Fish-style syntax highlighting,
   inline history autosuggestions, `Ctrl-R` reverse search, tab completion, `PS2` continuation prompts
 - **Key limits:** no job control (`fg`/`bg`/`jobs`), no arithmetic `$((...))`,
-  no arrays/functions/aliases/heredocs/history expansion
+  no arrays/functions/heredocs/history expansion
 
 ## Build
 
@@ -153,7 +153,11 @@ echo hi 2>&1 | wc -l
 **Builtins**
 
 `cd` (including `cd -`), `pwd`, `exit`, `export`, `unset`, `history`,
-`help`, `wait`, `type`, `true`, `false`.
+`help`, `wait`, `type`, `alias`, `unalias`, `true`, `false`.
+
+`alias NAME='command'` defines a simple command alias; `alias` lists them,
+`alias NAME` shows one, and `unalias NAME` removes it. Aliases expand at
+command positions (not in arguments) and may reference other aliases.
 
 `NAME=value` and `NAME=value OTHER=value` set exported variables. Command
 prefix assignments such as `FOO=bar cmd` are not supported; use
@@ -182,8 +186,10 @@ This is intentionally not full bash:
   jobs are placed in their own process group so terminal signals do not hit
   them, but `wait` is the only way to collect them (`%1`-style job specs are
   not supported).
-- No arithmetic `$((...))`, arrays, functions, aliases, `source`,
-  here-documents, or history expansion (`!!`, `!$`).
+- No arithmetic `$((...))`, arrays, functions, `source`, here-documents, or
+  history expansion (`!!`, `!$`).
+- `alias`/`unalias` provide simple command aliases (no loop detection beyond
+  a 32-pass expansion limit).
 - Command substitution `$(command)` runs `command` in a subshell and inserts
   its stdout (trailing newlines stripped). Nested `$(...)` works. Unquoted
   results are subject to whitespace splitting; quote them to preserve newlines.

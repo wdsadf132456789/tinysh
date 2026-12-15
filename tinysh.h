@@ -58,6 +58,7 @@ void free_pipeline(Pipeline *p);
 
 int run_commands(const char *line, int prevalidate);
 char *capture_command(const char *cmd); /* malloc'd output; NULL on failure */
+char *expand_aliases(const char *line); /* malloc'd, aliases expanded */
 
 int run_pipeline(Command cmds[], int n, int background);
 int run_builtin(const Command *cmd);
