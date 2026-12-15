@@ -15,6 +15,7 @@ b2sums=('SKIP')
 
 build() {
   cd "$pkgname-$pkgver"
+  ./configure
   make
 }
 
