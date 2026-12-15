@@ -7,3 +7,4 @@ tinysh-*.tar.gz
 src/
 pkg/
 .dist-tmp/
+/Makefile
