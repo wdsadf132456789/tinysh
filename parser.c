@@ -148,8 +148,65 @@ static int append_bgpid(Buf *b) {
     return buf_addmem(b, tmp, (size_t)n);
 }
 
+/* p points at the '(' after '$'; return the matching ')' or NULL. */
+static const char *find_subst_end(const char *p) {
+    int depth = 1;
+    char quote = 0;
+    p++;
+    for (; *p; p++) {
+        if (quote) {
+            if (quote == '"' && *p == '\\' && p[1]) {
+                p++;
+                continue;
+            }
+            if (*p == quote)
+                quote = 0;
+            continue;
+        }
+        if (*p == '\'' || *p == '"') {
+            quote = *p;
+            continue;
+        }
+        if (*p == '\\' && p[1]) {
+            p++;
+            continue;
+        }
+        if (*p == '$' && p[1] == '(') {
+            depth++;
+            p++;
+            continue;
+        }
+        if (*p == ')') {
+            if (--depth == 0)
+                return p;
+            continue;
+        }
+    }
+    return NULL;
+}
+
 static int expand_dollar(Scanner *sc, Buf *b) {
     const char *p = sc->p + 1;
+    if (*p == '(') {
+        const char *cmdstart = p + 1;
+        const char *end = find_subst_end(p);
+        if (!end)
+            return fail(sc, "unterminated command substitution");
+        size_t n = (size_t)(end - cmdstart);
+        char *cmd = malloc(n + 1);
+        if (!cmd)
+            return -1;
+        memcpy(cmd, cmdstart, n);
+        cmd[n] = '\0';
+        char *out = capture_command(cmd);
+        free(cmd);
+        if (!out)
+            return -1;
+        int rc = buf_addmem(b, out, strlen(out));
+        free(out);
+        sc->p = end + 1;
+        return rc;
+    }
     if (*p == '{') {
         p++;
         const char *start = p;

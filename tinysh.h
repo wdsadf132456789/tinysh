@@ -56,6 +56,9 @@ void parse_init(ParseState *ps, const char *line);
 int parse_next(ParseState *ps, Pipeline *out); /* 1 = pipeline, 0 = end, -1 = error */
 void free_pipeline(Pipeline *p);
 
+int run_commands(const char *line, int prevalidate);
+char *capture_command(const char *cmd); /* malloc'd output; NULL on failure */
+
 int run_pipeline(Command cmds[], int n, int background);
 int run_builtin(const Command *cmd);
 int is_builtin(const char *name);

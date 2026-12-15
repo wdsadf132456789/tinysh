@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/types.h>
+#include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
 #include "line.h"
@@ -231,7 +232,7 @@ static int validate_line(const char *line) {
     return r;
 }
 
-static int run_commands(const char *line, int prevalidate) {
+int run_commands(const char *line, int prevalidate) {
     if (prevalidate && validate_line(line) < 0) {
         g_last_status = 2;
         return 2;
@@ -268,6 +269,86 @@ static int run_commands(const char *line, int prevalidate) {
         g_last_status = status;
     }
     return status;
+}
+
+char *capture_command(const char *cmd) {
+    int pipefd[2];
+    if (pipe(pipefd) < 0)
+        return NULL;
+
+    pid_t pid = fork();
+    if (pid < 0) {
+        close(pipefd[0]);
+        close(pipefd[1]);
+        return NULL;
+    }
+    if (pid == 0) {
+        close(pipefd[0]);
+        if (dup2(pipefd[1], STDOUT_FILENO) < 0)
+            _exit(126);
+        close(pipefd[1]);
+        g_exit_requested = 0;
+        run_commands(cmd, 0);
+        fflush(stdout);
+        _exit(g_last_status & 255);
+    }
+
+    close(pipefd[1]);
+
+    size_t cap = 4096;
+    size_t len = 0;
+    char *buf = malloc(cap);
+    if (!buf) {
+        close(pipefd[0]);
+        int st;
+        waitpid(pid, &st, 0);
+        return NULL;
+    }
+
+    for (;;) {
+        if (len + 1 >= cap) {
+            if (cap > SIZE_MAX / 2) {
+                free(buf);
+                close(pipefd[0]);
+                int st;
+                waitpid(pid, &st, 0);
+                return NULL;
+            }
+            size_t ncap = cap * 2;
+            char *tmp = realloc(buf, ncap);
+            if (!tmp) {
+                free(buf);
+                close(pipefd[0]);
+                int st;
+                waitpid(pid, &st, 0);
+                return NULL;
+            }
+            buf = tmp;
+            cap = ncap;
+        }
+        ssize_t n = read(pipefd[0], buf + len, cap - len - 1);
+        if (n < 0) {
+            if (errno == EINTR)
+                continue;
+            free(buf);
+            close(pipefd[0]);
+            int st;
+            waitpid(pid, &st, 0);
+            return NULL;
+        }
+        if (n == 0)
+            break;
+        len += (size_t)n;
+    }
+    close(pipefd[0]);
+
+    int st;
+    waitpid(pid, &st, 0);
+
+    while (len > 0 && buf[len - 1] == '\n')
+        buf[--len] = '\0';
+    buf[len] = '\0';
+    return buf;
 }
 
 static int run_line(const char *line) {

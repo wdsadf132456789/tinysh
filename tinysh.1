@@ -69,6 +69,13 @@ Supported expansions are
 .BR ~ ,
 and
 .BR ~user .
+Command substitution
+.B $(command)
+runs
+.I command
+in a subshell and substitutes its standard output with trailing newlines
+removed.  Nested substitutions are supported.  Unquoted results are split on
+whitespace; quoting preserves embedded newlines.
 Globbing supports
 .BR * ,
 .BR ? ,
@@ -249,8 +256,6 @@ This is intentionally not full bash.  It has no job control
 .BR fg ,
 .BR bg ,
 .BR jobs );
-no command substitution
-.BR $(...) ,
 arithmetic
 .BR $((...)) ,
 arrays, functions, aliases,
