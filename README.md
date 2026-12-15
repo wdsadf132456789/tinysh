@@ -92,9 +92,9 @@ The package ships `tinysh.install`, which registers `/usr/bin/tinysh` in
 `/etc/shells` on install/upgrade and removes the entry on uninstall.
 
 `makepkg -f` builds the package without installing it. The result is
-`tinysh-0.4.2-1-x86_64.pkg.tar.zst`.
+`tinysh-0.5-1-x86_64.pkg.tar.zst`.
 
-The `PKGBUILD` builds from the release tarball for tag `v0.4.2` and pins it with
+The `PKGBUILD` builds from the release tarball for tag `v0.5` and pins it with
 both SHA-256 and BLAKE2b checksums.
 
 For a local checkout without makepkg:
@@ -225,7 +225,7 @@ open-source license.
 | `line.c` | line editor, history, tab completion |
 | `tinysh.h` | shared data structures and API |
 | `line.h` | line editor API |
-| `PKGBUILD` | Arch package recipe (builds tag `v0.4.2`) |
+| `PKGBUILD` | Arch package recipe (builds tag `v0.5`) |
 | `tinysh.install` | pacman hook for `/etc/shells` registration |
 | `tinysh.1` | man page |
 | `docs/` | HTML man page site published with GitHub Pages |
