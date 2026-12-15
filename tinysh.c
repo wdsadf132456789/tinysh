@@ -497,6 +497,7 @@ static int repl(void) {
     g_interactive = 1;
     char *hist = history_path();
     line_history_load(hist);
+    alias_load();
 
     for (;;) {
         char *line = read_interactive_line();

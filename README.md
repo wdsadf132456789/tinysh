@@ -16,6 +16,7 @@ history, completion, a real prompt — without trying to be a full bash clone.
 - **Target:** POSIX systems (Linux tested)
 - **Binary:** single executable (`tinysh`), no runtime dependencies
 - **History file:** `$TINYSH_HISTORY` or `~/.tinysh_history` (saved on exit)
+- **Alias file:** `$TINYSH_ALIASES` or `~/.tinysh_aliases` (auto-loaded in REPL)
 - **Editor features:** raw-mode line editing, Fish-style syntax highlighting,
   inline history autosuggestions, `Ctrl-R` reverse search, tab completion, `PS2` continuation prompts
 - **Key limits:** no job control (`fg`/`bg`/`jobs`), no arithmetic `$((...))`,
@@ -156,8 +157,11 @@ echo hi 2>&1 | wc -l
 `help`, `wait`, `type`, `alias`, `unalias`, `true`, `false`.
 
 `alias NAME='command'` defines a simple command alias; `alias` lists them,
-`alias NAME` shows one, and `unalias NAME` removes it. Aliases expand at
-command positions (not in arguments) and may reference other aliases.
+`alias NAME` shows one, and `unalias NAME` removes it. `alias --save` writes
+them to `$TINYSH_ALIASES` (or `~/.tinysh_aliases`), `alias --load` reloads
+them, and `alias --remove NAME` (or `-d`) removes one. Interactive shells
+auto-load the alias file at startup. Aliases expand at command positions
+(not in arguments) and may reference other aliases.
 
 `NAME=value` and `NAME=value OTHER=value` set exported variables. Command
 prefix assignments such as `FOO=bar cmd` are not supported; use

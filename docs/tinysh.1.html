@@ -285,6 +285,10 @@ builtin or an executable found in <b>PATH</b>.</p>
 <i>NAME</i> only, print that alias. With <i>NAME=VALUE</i> define or replace
 an alias.</p>
 
+<p style="margin-left:15%;"><b>--save</b> writes all aliases to the alias
+file. <b>--load</b> reloads them. <b>--remove NAME</b> (or <b>-d NAME</b>)
+removes an alias.</p>
+
 <p style="margin-left:6%; margin-top: 1em"><b>unalias</b>
 <i>name ...</i></p>
 
@@ -370,6 +374,11 @@ byte-oriented.</p>
 <p style="margin-left:15%;">Default history file. It is
 loaded at startup and saved on exit.</p>
 
+<p style="margin-left:6%; margin-top: 1em"><i>˜/.tinysh_aliases</i></p>
+
+<p style="margin-left:15%;">Default alias file, loaded at interactive
+startup. Written by <b>alias --save</b>.</p>
+
 <h2>ENVIRONMENT
 <a name="ENVIRONMENT"></a>
 </h2>
@@ -446,6 +455,11 @@ build completion candidates.</p></td></tr>
 <p style="margin-left:6%;"><b>TINYSH_HISTORY</b></p>
 
 <p style="margin-left:15%;">Overrides the history file
+path.</p>
+
+<p style="margin-left:6%;"><b>TINYSH_ALIASES</b></p>
+
+<p style="margin-left:15%;">Overrides the alias file
 path.</p>
 
 <p style="margin-left:6%;"><b>NO_COLOR</b></p>

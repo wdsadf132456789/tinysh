@@ -150,6 +150,21 @@ With no arguments, list all aliases.  With
 only, print that alias.  With
 .I NAME=VALUE
 define or replace an alias.
+.RS
+.TP
+.B --save
+Write all aliases to the alias file.
+.TP
+.B --load
+Load aliases from the alias file.
+.TP
+.BI --remove " NAME"
+Remove an alias.
+.TP
+.BI -d " NAME"
+Same as
+.BR --remove .
+.RE
 .TP
 .BI unalias " " name ...
 Remove aliases.
@@ -221,6 +236,10 @@ and deletion are byte-oriented.
 .TP
 .I ~/.tinysh_history
 Default history file.  It is loaded at startup and saved on exit.
+.TP
+.I ~/.tinysh_aliases
+Default alias file, loaded at interactive startup.  Written by
+.BR "alias --save" .
 .SH ENVIRONMENT
 .TP
 .B HOME
@@ -251,6 +270,9 @@ Previous directory, used by
 .TP
 .B TINYSH_HISTORY
 Overrides the history file path.
+.TP
+.B TINYSH_ALIASES
+Overrides the alias file path.
 .TP
 .B NO_COLOR
 Disables colours and inline suggestions.

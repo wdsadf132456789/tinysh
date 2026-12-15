@@ -62,6 +62,8 @@ if grep -q 'builtin_alias' exec.c 2>/dev/null; then
 \t@test "$$(./tinysh -c 'alias hi="echo hello"; hi')" = "hello" || { echo "check failed: alias"; exit 1; }
 \t@test "$$(./tinysh -c 'alias a="echo A"; alias b="a B"; b')" = "A B" || { echo "check failed: nested alias"; exit 1; }
 \t@test "$$(./tinysh -c 'alias hi="echo hi"; unalias hi; hi' 2>&1)" != "hello" || { echo "check failed: unalias"; exit 1; }
+\t@af=$$(mktemp); TINYSH_ALIASES=$$af ./tinysh -c 'alias hi="echo hi"; alias --save' && test -s $$af && grep -q hi $$af && rm -f $$af || { echo "check failed: alias --save"; exit 1; }
+\t@test -z "$$(./tinysh -c 'alias hi="echo hi"; alias --remove hi; alias')" || { echo "check failed: alias --remove"; exit 1; }
 EOF
 fi
 CHECK_EXTRA=$(cat "$CHECK_EXTRA_FILE")

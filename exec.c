@@ -632,20 +632,128 @@ static int builtin_type(const Command *cmd) {
     return status;
 }
 
+static void alias_print(const char *name, const char *value) {
+    fputs("alias ", stdout);
+    fputs(name, stdout);
+    fputs("='", stdout);
+    for (const char *p = value; *p; p++) {
+        if (*p == '\'')
+            fputs("'\\''", stdout);
+        else
+            fputc(*p, stdout);
+    }
+    fputs("'\n", stdout);
+}
+
+static char *alias_file_path(void) {
+    const char *env = getenv("TINYSH_ALIASES");
+    if (env && *env)
+        return strdup(env);
+    const char *home = getenv("HOME");
+    if (!home || !*home)
+        return NULL;
+    size_t n = strlen(home) + sizeof "/.tinysh_aliases";
+    char *path = malloc(n);
+    if (path)
+        snprintf(path, n, "%s/.tinysh_aliases", home);
+    return path;
+}
+
+int alias_save(void) {
+    char *path = alias_file_path();
+    if (!path) {
+        fprintf(stderr, "tinysh: alias: cannot determine alias file\n");
+        return 1;
+    }
+    FILE *f = fopen(path, "w");
+    if (!f) {
+        fprintf(stderr, "tinysh: alias: %s: %s\n", path, strerror(errno));
+        free(path);
+        return 1;
+    }
+    for (int i = 0; i < g_naliases; i++) {
+        fputs("alias ", f);
+        fputs(g_aliases[i].name, f);
+        fputs("='", f);
+        for (const char *p = g_aliases[i].value; *p; p++) {
+            if (*p == '\'')
+                fputs("'\\''", f);
+            else
+                fputc(*p, f);
+        }
+        fputs("'\n", f);
+    }
+    int status = ferror(f) ? 1 : 0;
+    if (fclose(f) != 0)
+        status = 1;
+    free(path);
+    return status;
+}
+
+int alias_load(void) {
+    char *path = alias_file_path();
+    if (!path)
+        return 1;
+    FILE *f = fopen(path, "r");
+    if (!f) {
+        free(path);
+        return 0; /* no alias file yet is not an error */
+    }
+    char line[8192];
+    int status = 0;
+    while (fgets(line, sizeof line, f)) {
+        size_t n = strlen(line);
+        while (n && (line[n - 1] == '\n' || line[n - 1] == '\r'))
+            line[--n] = '\0';
+        const char *p = line;
+        while (*p && isspace((unsigned char)*p))
+            p++;
+        if (!*p || *p == '#')
+            continue;
+        status |= run_commands(p, 0);
+    }
+    fclose(f);
+    free(path);
+    return status;
+}
+
 static int builtin_alias(const Command *cmd) {
     if (cmd->argc == 1) {
         for (int i = 0; i < g_naliases; i++)
-            printf("alias %s='%s'\n", g_aliases[i].name, g_aliases[i].value);
+            alias_print(g_aliases[i].name, g_aliases[i].value);
         return 0;
     }
     int status = 0;
-    for (int i = 1; i < cmd->argc; i++) {
+    int i = 1;
+    for (; i < cmd->argc; i++) {
+        const char *arg = cmd->argv[i];
+        if (strcmp(arg, "--save") == 0) {
+            status |= alias_save();
+        } else if (strcmp(arg, "--load") == 0) {
+            status |= alias_load();
+        } else if (strcmp(arg, "--remove") == 0) {
+            if (++i >= cmd->argc) {
+                fprintf(stderr, "tinysh: alias: --remove requires a name\n");
+                return 1;
+            }
+            status |= alias_remove(cmd->argv[i]);
+        } else if (strcmp(arg, "-d") == 0) {
+            if (++i >= cmd->argc) {
+                fprintf(stderr, "tinysh: alias: -d requires a name\n");
+                return 1;
+            }
+            status |= alias_remove(cmd->argv[i]);
+        } else {
+            break;
+        }
+    }
+    for (; i < cmd->argc; i++) {
         const char *arg = cmd->argv[i];
         const char *eq = strchr(arg, '=');
         if (!eq) {
             const char *val = alias_get(arg);
             if (val) {
-                printf("alias %s='%s'\n", arg, val);
+                alias_print(arg, val);
             } else {
                 fprintf(stderr, "tinysh: alias: %s: not found\n", arg);
                 status = 1;
@@ -683,6 +791,8 @@ static int builtin_help(void) {
     puts("         'single' \"double\" quotes, \\ escapes, $VAR, ${VAR}, $?, $$, $!, ~");
     puts("         <, >, >>, 2>, 2>>, 2>&1, &>, globbing with * ? []");
     puts("Builtins: cd pwd exit export unset history help wait type alias unalias true false");
+    puts("Aliases: alias NAME='cmd', alias --save|--load|--remove NAME");
+    puts("         file: $TINYSH_ALIASES or ~/.tinysh_aliases (auto-loaded in REPL)");
     puts("Assignments: NAME=value, export NAME=value, unset NAME");
     puts("Prompt:  PS1 (default: \\w \\$), PS2 (default: '> '); supports \\w \\W \\u \\h \\H \\$ \\n \\t \\! \\[ \\]");
     puts("History: up/down, Ctrl-R search, autosuggestions (Right/Ctrl-F/End)");
