@@ -206,8 +206,8 @@ distclean: clean
 .PHONY: all clean distclean check debug fast help install install-local install-opt install-all update update-local dist
 MAKE
 
-# The quoted heredoc keeps backslash-t literal; convert leading \t to real tabs.
-sed -i 's/^\\t/\t/' Makefile
+# The quoted heredoc keeps backslash-t literal; convert all \t to real tabs.
+sed -i 's/\\t/\t/g' Makefile
 
 echo "configured tinysh ${VERSION}"
 echo "  CC=${CC}"
