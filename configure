@@ -104,9 +104,9 @@ debug: tinysh-debug
 
 install: tinysh
 \tinstall -Dm755 tinysh "\$(DESTDIR)\$(PREFIX)/bin/tinysh"
-\tinstall -Dm644 README.md "\$(DESTDIR)\$(DOCDIR)/README.md"
-\tinstall -Dm644 LICENSE "\$(DESTDIR)\$(PREFIX)/share/licenses/\$(PKGNAME)/LICENSE"
-\tinstall -Dm644 tinysh.1 "\$(DESTDIR)\$(MANDIR)/tinysh.1"
+\t@if [ -f README.md ]; then install -Dm644 README.md "\$(DESTDIR)\$(DOCDIR)/README.md"; fi
+\t@if [ -f LICENSE ]; then install -Dm644 LICENSE "\$(DESTDIR)\$(PREFIX)/share/licenses/\$(PKGNAME)/LICENSE"; fi
+\t@if [ -f tinysh.1 ]; then install -Dm644 tinysh.1 "\$(DESTDIR)\$(MANDIR)/tinysh.1"; fi
 \t@if [ -z "\$(DESTDIR)" ]; then \\
 \t\tshells="\$(SHELLS)"; \\
 \t\tshell="\$(LOGIN_SHELL)"; \\
