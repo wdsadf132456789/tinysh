@@ -19,6 +19,8 @@ int g_interactive = 0;
 long g_last_bg_pid = 0;
 
 static const char *const builtins[] = {
+    ":",
+    ".",
     "cd",
     "pwd",
     "exit",
@@ -32,6 +34,11 @@ static const char *const builtins[] = {
     "type",
     "alias",
     "unalias",
+    "echo",
+    "eval",
+    "exec",
+    "source",
+    "command",
     NULL
 };
 
@@ -783,6 +790,148 @@ static int builtin_unalias(const Command *cmd) {
     return status;
 }
 
+static int builtin_echo(const Command *cmd) {
+    int newline = 1;
+    int i = 1;
+    if (i < cmd->argc && strcmp(cmd->argv[i], "-n") == 0) {
+        newline = 0;
+        i++;
+    }
+    for (; i < cmd->argc; i++) {
+        fputs(cmd->argv[i], stdout);
+        if (i + 1 < cmd->argc)
+            fputc(' ', stdout);
+    }
+    if (newline)
+        fputc('\n', stdout);
+    return ferror(stdout) ? 1 : 0;
+}
+
+static int run_source_file(const char *path) {
+    FILE *f = fopen(path, "r");
+    if (!f) {
+        fprintf(stderr, "tinysh: %s: %s\n", path, strerror(errno));
+        return 1;
+    }
+    char *line = NULL;
+    size_t cap = 0;
+    ssize_t n;
+    int status = g_last_status;
+    char *buf = NULL;
+    size_t blen = 0, bcap = 0;
+    while ((n = getline(&line, &cap, f)) >= 0) {
+        size_t need = blen + (size_t)n + 1;
+        if (need > bcap) {
+            size_t nc = bcap ? bcap * 2 : 256;
+            while (nc < need) nc *= 2;
+            char *tmp = realloc(buf, nc);
+            if (!tmp) { free(buf); free(line); fclose(f); return 1; }
+            buf = tmp; bcap = nc;
+        }
+        memcpy(buf + blen, line, (size_t)n);
+        blen += (size_t)n;
+        buf[blen] = '\0';
+    }
+    free(line);
+    fclose(f);
+    if (buf) {
+        status = run_commands(buf, 0);
+        free(buf);
+    }
+    return status;
+}
+
+static int builtin_source(const Command *cmd) {
+    if (cmd->argc < 2) {
+        fprintf(stderr, "tinysh: %s: filename argument required\n", cmd->argv[0]);
+        return 2;
+    }
+    return run_source_file(cmd->argv[1]);
+}
+
+static int builtin_eval(const Command *cmd) {
+    if (cmd->argc <= 1)
+        return 0;
+    size_t len = 0;
+    for (int i = 1; i < cmd->argc; i++)
+        len += strlen(cmd->argv[i]) + 1;
+    char *s = malloc(len ? len : 1);
+    if (!s)
+        return 1;
+    s[0] = '\0';
+    size_t off = 0;
+    for (int i = 1; i < cmd->argc; i++) {
+        size_t n = strlen(cmd->argv[i]);
+        memcpy(s + off, cmd->argv[i], n);
+        off += n;
+        if (i + 1 < cmd->argc)
+            s[off++] = ' ';
+        s[off] = '\0';
+    }
+    int st = run_commands(s, 0);
+    free(s);
+    return st;
+}
+
+static int builtin_exec(const Command *cmd) {
+    if (cmd->argc == 1)
+        return 0; /* redirect-only exec not supported; no-op */
+    /* exec replaces the process; safe in a child (pipeline/subshell). */
+    execvp(cmd->argv[1], &cmd->argv[1]);
+    fprintf(stderr, "tinysh: exec: %s: %s\n", cmd->argv[1], strerror(errno));
+    return errno == ENOENT ? 127 : 126;
+}
+
+static int builtin_command(const Command *cmd) {
+    int i = 1;
+    int cmd_v = 0;
+    while (i < cmd->argc && cmd->argv[i][0] == '-') {
+        if (strcmp(cmd->argv[i], "-v") == 0 || strcmp(cmd->argv[i], "-V") == 0) {
+            cmd_v = 1;
+            i++;
+        } else if (strcmp(cmd->argv[i], "--") == 0) {
+            i++;
+            break;
+        } else {
+            break;
+        }
+    }
+    if (i >= cmd->argc)
+        return 0;
+    if (cmd_v) {
+        Command tmp;
+        memset(&tmp, 0, sizeof tmp);
+        tmp.argv[0] = "type";
+        int n = 1;
+        for (int j = i; j < cmd->argc && n < MAX_ARGS - 1; j++)
+            tmp.argv[n++] = cmd->argv[j];
+        tmp.argc = n;
+        return builtin_type(&tmp);
+    }
+    /* Run external command in a child so the shell survives when used as a
+       standalone builtin in the parent process. */
+    pid_t pid = fork();
+    if (pid < 0) {
+        fprintf(stderr, "tinysh: command: %s\n", strerror(errno));
+        return 1;
+    }
+    if (pid == 0) {
+        signal(SIGINT, SIG_DFL);
+        signal(SIGQUIT, SIG_DFL);
+        signal(SIGPIPE, SIG_DFL);
+        execvp(cmd->argv[i], &cmd->argv[i]);
+        fprintf(stderr, "tinysh: %s: %s\n", cmd->argv[i], strerror(errno));
+        _exit(errno == ENOENT ? 127 : 126);
+    }
+    int st;
+    pid_t r;
+    do { r = waitpid(pid, &st, 0); } while (r < 0 && errno == EINTR);
+    if (r < 0) return 1;
+    if (WIFEXITED(st)) return WEXITSTATUS(st);
+    if (WIFSIGNALED(st)) return 128 + WTERMSIG(st);
+    return 1;
+}
+
 static int builtin_help(void) {
     puts("tinysh - a small bash-flavoured shell");
     puts("");
@@ -790,7 +939,7 @@ static int builtin_help(void) {
     puts("Syntax:  cmd arg... | cmd... > file 2>&1 &  ;  &&  ||");
     puts("         'single' \"double\" quotes, \\ escapes, $VAR, ${VAR}, $?, $$, $!, ~");
     puts("         <, >, >>, 2>, 2>>, 2>&1, &>, globbing with * ? []");
-    puts("Builtins: cd pwd exit export unset history help wait type alias unalias true false");
+    puts("Builtins: : . cd pwd exit export unset history help wait type alias unalias echo eval exec source command true false");
     puts("Aliases: alias NAME='cmd', alias --save|--load|--remove NAME");
     puts("         file: $TINYSH_ALIASES or ~/.tinysh_aliases (auto-loaded in REPL)");
     puts("Assignments: NAME=value, export NAME=value, unset NAME");
@@ -806,6 +955,10 @@ int run_builtin(const Command *cmd) {
     if (!cmd->argv[0])
         return 0;
     const char *name = cmd->argv[0];
+    if (strcmp(name, ":") == 0 || strcmp(name, "true") == 0)
+        return 0;
+    if (strcmp(name, "false") == 0)
+        return 1;
     if (strcmp(name, "cd") == 0)
         return builtin_cd(cmd);
     if (strcmp(name, "pwd") == 0)
@@ -828,10 +981,16 @@ int run_builtin(const Command *cmd) {
         return builtin_alias(cmd);
     if (strcmp(name, "unalias") == 0)
         return builtin_unalias(cmd);
-    if (strcmp(name, "true") == 0)
-        return 0;
-    if (strcmp(name, "false") == 0)
-        return 1;
+    if (strcmp(name, "echo") == 0)
+        return builtin_echo(cmd);
+    if (strcmp(name, "eval") == 0)
+        return builtin_eval(cmd);
+    if (strcmp(name, "exec") == 0)
+        return builtin_exec(cmd);
+    if (strcmp(name, "source") == 0 || strcmp(name, ".") == 0)
+        return builtin_source(cmd);
+    if (strcmp(name, "command") == 0)
+        return builtin_command(cmd);
     return 127;
 }
 
