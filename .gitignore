@@ -1,6 +1,6 @@
 *.o
 *.dbg.o
-tinysh
+/tinysh
 tinysh-debug
 *.pkg.tar.zst
 tinysh-*.tar.gz
@@ -14,3 +14,5 @@ boot/BOOTX64.EFI.signed
 boot/sb.key
 boot/sb.crt
 boot/sb.cer
+
+# Gentoo ebuild manifests are generated per-repo; keep source tree clean

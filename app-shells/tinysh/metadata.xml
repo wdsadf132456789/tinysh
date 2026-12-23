@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE pkgmetadata SYSTEM "https://www.gentoo.org/dtd/metadata.dtd">
+<pkgmetadata>
+  <maintainer type="person">
+    <email>sebastiankropkdlowski23@gmail.com</email>
+    <name>wdsadf132456789</name>
+  </maintainer>
+  <upstream>
+    <remote-id type="github">wdsadf132456789/tinysh</remote-id>
+  </upstream>
+</pkgmetadata>
