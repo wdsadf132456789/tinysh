@@ -216,7 +216,8 @@ distclean: clean
 MAKE
 
 # The quoted heredoc keeps backslash-t literal; convert all \t to real tabs.
-sed -i 's/\\t/\t/g' Makefile
+# Use awk for portability (some systems have a broken sed build).
+awk '{gsub(/\\t/, "\t"); print}' Makefile > Makefile.tmp && mv Makefile.tmp Makefile
 
 echo "configured tinysh ${VERSION}"
 echo "  CC=${CC}"

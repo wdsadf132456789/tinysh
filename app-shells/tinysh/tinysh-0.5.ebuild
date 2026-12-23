@@ -11,7 +11,16 @@ SLOT="0"
 KEYWORDS="~amd64 ~arm64 ~arm ~x86"
 
 src_configure() {
-	./configure --prefix="${EPREFIX}/usr" --cc="$(tc-getCC)"
+	# v0.5 configure ends with `sed -i` to convert \t escapes; some systems
+	# have a broken sed binary that SIGILLs. The Makefile is already written
+	# by then, so recover and normalize tabs.
+	if ! ./configure --prefix="${EPREFIX}/usr" --cc="$(tc-getCC)"; then
+		[ -f Makefile ] || die "configure failed and no Makefile was generated"
+		ewarn "configure exited non-zero (likely broken sed); normalizing Makefile tabs"
+	fi
+	if [ -f Makefile ]; then
+		awk '{gsub(/\\t/, "\t"); print}' Makefile > Makefile.tmp && mv -f Makefile.tmp Makefile || die
+	fi
 }
 
 src_compile() {

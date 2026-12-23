@@ -10,7 +10,13 @@ LICENSE="all-rights-reserved"
 SLOT="0"
 
 src_configure() {
-	./configure --prefix="${EPREFIX}/usr" --cc="$(tc-getCC)"
+	if ! ./configure --prefix="${EPREFIX}/usr" --cc="$(tc-getCC)"; then
+		[ -f Makefile ] || die "configure failed and no Makefile was generated"
+		ewarn "configure exited non-zero; normalizing Makefile tabs"
+	fi
+	if [ -f Makefile ]; then
+		awk '{gsub(/\\t/, "\t"); print}' Makefile > Makefile.tmp && mv -f Makefile.tmp Makefile || die
+	fi
 }
 
 src_compile() {
