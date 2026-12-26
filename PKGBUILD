@@ -16,9 +16,15 @@ b2sums=('f7d0a666409d48e4d904ad0851f91a2a5d48f3854c0eed7259605016c2a9e7cd8037007
 # makepkg 7.x has no native b3sums array; check() verifies this via b3sum.
 b3sums=('62ea0d9de7dd52e4423a8421662f3ba548d9a5c4a81af5c0e00333c1f91b6672')
 
+prepare() {
+  cd "$pkgname-$pkgver"
+  # Nothing to patch for release tarballs; keep step explicit for packaging.
+  :
+}
+
 build() {
   cd "$pkgname-$pkgver"
-  ./configure
+  ./configure --prefix=/usr
   make
 }
 

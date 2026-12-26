@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
 #include "line.h"
@@ -21,6 +22,7 @@ long g_last_bg_pid = 0;
 static const char *const builtins[] = {
     ":",
     ".",
+    "[",
     "cd",
     "pwd",
     "exit",
@@ -39,6 +41,11 @@ static const char *const builtins[] = {
     "exec",
     "source",
     "command",
+    "printf",
+    "read",
+    "test",
+    "set",
+    "umask",
     NULL
 };
 
@@ -932,14 +939,280 @@ static int builtin_command(const Command *cmd) {
     return 1;
 }
 
+static int builtin_printf(const Command *cmd) {
+    if (cmd->argc < 2) {
+        fprintf(stderr, "tinysh: printf: usage: printf FORMAT [ARGS...]\n");
+        return 2;
+    }
+    const char *fmt = cmd->argv[1];
+    int argi = 2;
+    int status = 0;
+    int did = 0;
+    do {
+        int used = 0;
+        for (const char *p = fmt; *p; p++) {
+            if (*p == '\\') {
+                p++;
+                if (!*p) break;
+                char c = *p;
+                switch (c) {
+                case 'n': fputc('\n', stdout); break;
+                case 't': fputc('\t', stdout); break;
+                case 'r': fputc('\r', stdout); break;
+                case '\\': fputc('\\', stdout); break;
+                case 'a': fputc('\a', stdout); break;
+                case 'b': fputc('\b', stdout); break;
+                case 'f': fputc('\f', stdout); break;
+                case 'v': fputc('\v', stdout); break;
+                case '0': {
+                    int val = 0;
+                    int n = 0;
+                    while (n < 3 && p[1] >= '0' && p[1] <= '7') { p++; val = val * 8 + (*p - '0'); n++; }
+                    fputc(val & 0xff, stdout);
+                    break;
+                }
+                default: fputc('\\', stdout); fputc(c, stdout); break;
+                }
+                continue;
+            }
+            if (*p == '%') {
+                p++;
+                if (!*p) { fputc('%', stdout); break; }
+                if (*p == '%') { fputc('%', stdout); continue; }
+                /* skip simple width/flags */
+                const char *spec = p;
+                while (*spec == '-' || *spec == '+' || *spec == ' ' || *spec == '#' || *spec == '0')
+                    spec++;
+                while (*spec >= '0' && *spec <= '9') spec++;
+                char conv = *spec;
+                const char *arg = (argi < cmd->argc) ? cmd->argv[argi++] : (conv == 'c' ? "" : "0");
+                if (argi - 1 >= 2 && argi - 1 < cmd->argc) used = 1;
+                (void)used;
+                if (conv == 's') {
+                    fputs(arg ? arg : "", stdout);
+                } else if (conv == 'd' || conv == 'i') {
+                    char *end = NULL; errno = 0;
+                    long long v = arg ? strtoll(arg, &end, 0) : 0;
+                    (void)end; (void)errno;
+                    fprintf(stdout, "%lld", v);
+                } else if (conv == 'u') {
+                    char *end = NULL; errno = 0;
+                    unsigned long long v = arg ? strtoull(arg, &end, 0) : 0;
+                    (void)end; (void)errno;
+                    fprintf(stdout, "%llu", v);
+                } else if (conv == 'x' || conv == 'X') {
+                    char *end = NULL; errno = 0;
+                    unsigned long long v = arg ? strtoull(arg, &end, 0) : 0;
+                    (void)end; (void)errno;
+                    if (conv == 'x') fprintf(stdout, "%llx", v); else fprintf(stdout, "%llX", v);
+                } else if (conv == 'c') {
+                    fputc((arg && arg[0]) ? arg[0] : '\0', stdout);
+                } else {
+                    fputc('%', stdout);
+                    fputc(conv ? conv : '\0', stdout);
+                }
+                p = spec;
+                if (!*p) { p--; break; }
+                continue;
+            }
+            fputc(*p, stdout);
+        }
+        did++;
+        if (ferror(stdout)) { status = 1; break; }
+        /* bash repeats format if args remain */
+        if (argi <= 2) break; /* no args consumed at all */
+        if (argi > cmd->argc) break;
+        if (argi == cmd->argc && did > 0 && used == 0) break;
+    } while (argi < cmd->argc && did < 1024);
+    return status;
+}
+
+static int builtin_read(const Command *cmd) {
+    char *var = "REPLY";
+    int i = 1;
+    int raw = 0;
+    int prompt = 0;
+    const char *pstr = NULL;
+    for (; i < cmd->argc; i++) {
+        if (strcmp(cmd->argv[i], "-r") == 0) raw = 1;
+        else if (strcmp(cmd->argv[i], "-p") == 0 && i + 1 < cmd->argc) { prompt = 1; pstr = cmd->argv[++i]; }
+        else if (cmd->argv[i][0] == '-' && cmd->argv[i][1] != '\0') {
+            /* ignore unknown flags minimally */
+        } else break;
+    }
+    if (i < cmd->argc) var = cmd->argv[i];
+    if (!valid_name(var)) {
+        fprintf(stderr, "tinysh: read: %s: not a valid identifier\n", var);
+        return 1;
+    }
+    if (prompt && pstr) {
+        fputs(pstr, stderr);
+        fflush(stderr);
+    }
+    char buf[8192];
+    size_t len = 0;
+    int eof = 0;
+    while (len + 1 < sizeof buf) {
+        char c;
+        ssize_t r = read(STDIN_FILENO, &c, 1);
+        if (r < 0) {
+            if (errno == EINTR) continue;
+            return 1;
+        }
+        if (r == 0) { eof = 1; break; }
+        if (c == '\n') break;
+        if (!raw && c == '\\') {
+            char c2;
+            ssize_t r2 = read(STDIN_FILENO, &c2, 1);
+            if (r2 > 0 && c2 != '\n') { buf[len++] = c2; continue; }
+            if (r2 == 0) { eof = 1; break; }
+            if (r2 > 0) break; /* backslash-newline continuation ends line */
+        }
+        buf[len++] = c;
+    }
+    buf[len] = '\0';
+    if (setenv(var, buf, 1) != 0) return 1;
+    return eof && len == 0 ? 1 : 0;
+}
+
+static int test_unary(const char *op, const char *arg) {
+    struct stat st;
+    if (strcmp(op, "-z") == 0) return arg[0] == '\0';
+    if (strcmp(op, "-n") == 0) return arg[0] != '\0';
+    if (strcmp(op, "-e") == 0) return stat(arg, &st) == 0;
+    if (strcmp(op, "-f") == 0) return stat(arg, &st) == 0 && S_ISREG(st.st_mode);
+    if (strcmp(op, "-d") == 0) return stat(arg, &st) == 0 && S_ISDIR(st.st_mode);
+    if (strcmp(op, "-r") == 0) return access(arg, R_OK) == 0;
+    if (strcmp(op, "-w") == 0) return access(arg, W_OK) == 0;
+    if (strcmp(op, "-x") == 0) return access(arg, X_OK) == 0;
+    if (strcmp(op, "-s") == 0) return stat(arg, &st) == 0 && st.st_size > 0;
+    if (strcmp(op, "-L") == 0 || strcmp(op, "-h") == 0) return lstat(arg, &st) == 0 && S_ISLNK(st.st_mode);
+    if (strcmp(op, "-p") == 0) return stat(arg, &st) == 0 && S_ISFIFO(st.st_mode);
+    if (strcmp(op, "-S") == 0) return stat(arg, &st) == 0 && S_ISSOCK(st.st_mode);
+    if (strcmp(op, "-b") == 0) return stat(arg, &st) == 0 && S_ISBLK(st.st_mode);
+    if (strcmp(op, "-c") == 0) return stat(arg, &st) == 0 && S_ISCHR(st.st_mode);
+    return arg[0] != '\0';
+}
+
+static long long test_num(const char *s) {
+    char *end = NULL; errno = 0;
+    long long v = strtoll(s, &end, 10);
+    if (errno != 0 || !end || *end != '\0') return 0;
+    return v;
+}
+
+static int test_eval(char *const argv[], int argc) {
+    if (argc == 0) return 0;
+    if (argc == 1) return argv[0][0] != '\0';
+    if (argc == 2) {
+        if (strcmp(argv[0], "!") == 0) return !test_eval(&argv[1], 1);
+        return test_unary(argv[0], argv[1]);
+    }
+    if (argc == 3) {
+        const char *op = argv[1];
+        if (strcmp(op, "=") == 0 || strcmp(op, "==") == 0) return strcmp(argv[0], argv[2]) == 0;
+        if (strcmp(op, "!=") == 0) return strcmp(argv[0], argv[2]) != 0;
+        if (strcmp(op, "-eq") == 0) return test_num(argv[0]) == test_num(argv[2]);
+        if (strcmp(op, "-ne") == 0) return test_num(argv[0]) != test_num(argv[2]);
+        if (strcmp(op, "-lt") == 0) return test_num(argv[0]) < test_num(argv[2]);
+        if (strcmp(op, "-le") == 0) return test_num(argv[0]) <= test_num(argv[2]);
+        if (strcmp(op, "-gt") == 0) return test_num(argv[0]) > test_num(argv[2]);
+        if (strcmp(op, "-ge") == 0) return test_num(argv[0]) >= test_num(argv[2]);
+    }
+    if (strcmp(argv[0], "!") == 0) return !test_eval(&argv[1], argc - 1);
+    /* fallback: non-empty string */
+    return argv[0][0] != '\0';
+}
+
+static int builtin_test(const Command *cmd) {
+    int argc = cmd->argc;
+    char *const *argv = cmd->argv;
+    int name_is_bracket = (argc > 0 && strcmp(argv[0], "[") == 0);
+    if (name_is_bracket) {
+        if (argc < 2 || strcmp(argv[argc - 1], "]") != 0) {
+            fprintf(stderr, "tinysh: [: missing ']'\n");
+            return 2;
+        }
+        argc--; /* drop ] */
+    }
+    /* skip command name */
+    return test_eval(argv + 1, argc - 1) ? 0 : 1;
+}
+
+static int builtin_umask(const Command *cmd) {
+    if (cmd->argc == 1) {
+        mode_t m = umask(0);
+        umask(m);
+        printf("%04o\n", (unsigned)m);
+        return 0;
+    }
+    if (cmd->argc == 2) {
+        const char *s = cmd->argv[1];
+        if (strcmp(s, "-S") == 0) {
+            mode_t m = umask(0); umask(m);
+            mode_t p = (~m) & 0777;
+            char out[16]; int n = 0;
+            const char rwx[] = "rwx";
+            for (int who = 0; who < 3; who++) {
+                out[n++] = "ugo"[who]; out[n++] = '=';
+                int shift = (2 - who) * 3;
+                for (int bit = 0; bit < 3; bit++) if (p & (1u << (shift + (2 - bit)))) out[n++] = rwx[bit];
+                if (who < 2) out[n++] = ',';
+            }
+            out[n] = '\0';
+            puts(out);
+            return 0;
+        }
+        char *end = NULL;
+        errno = 0;
+        long v = strtol(s, &end, 8);
+        if (errno != 0 || !end || *end != '\0' || v < 0 || v > 0777) {
+            fprintf(stderr, "tinysh: umask: %s: invalid mode\n", s);
+            return 1;
+        }
+        umask((mode_t)v);
+        return 0;
+    }
+    fprintf(stderr, "tinysh: umask: too many arguments\n");
+    return 1;
+}
+
+static int g_opt_errexit = 0;
+static int g_opt_nounset = 0;
+static int g_opt_xtrace = 0;
+
+static int builtin_set(const Command *cmd) {
+    if (cmd->argc == 1) {
+        for (char **e = environ; *e; e++) puts(*e);
+        return 0;
+    }
+    int status = 0;
+    for (int i = 1; i < cmd->argc; i++) {
+        const char *a = cmd->argv[i];
+        if (strcmp(a, "-e") == 0) g_opt_errexit = 1;
+        else if (strcmp(a, "+e") == 0) g_opt_errexit = 0;
+        else if (strcmp(a, "-u") == 0) g_opt_nounset = 1;
+        else if (strcmp(a, "+u") == 0) g_opt_nounset = 0;
+        else if (strcmp(a, "-x") == 0) g_opt_xtrace = 1;
+        else if (strcmp(a, "+x") == 0) g_opt_xtrace = 0;
+        else if (strcmp(a, "--") == 0) break;
+        else {
+            fprintf(stderr, "tinysh: set: %s: unsupported option\n", a);
+            status = 1;
+        }
+    }
+    return status;
+}
+
 static int builtin_help(void) {
     puts("tinysh - a small bash-flavoured shell");
     puts("");
     puts("Usage:   tinysh [-c command] [script]");
     puts("Syntax:  cmd arg... | cmd... > file 2>&1 &  ;  &&  ||");
     puts("         'single' \"double\" quotes, \\ escapes, $VAR, ${VAR}, $?, $$, $!, ~");
-    puts("         <, >, >>, 2>, 2>>, 2>&1, &>, globbing with * ? []");
-    puts("Builtins: : . cd pwd exit export unset history help wait type alias unalias echo eval exec source command true false");
+    puts("         $(command) substitution, < > >> 2> 2>> 2>&1 &>, globbing * ? []");
+    puts("Builtins: : . [ cd pwd exit export unset history help wait type alias unalias");
+    puts("          echo printf read test eval exec source command umask set true false");
     puts("Aliases: alias NAME='cmd', alias --save|--load|--remove NAME");
     puts("         file: $TINYSH_ALIASES or ~/.tinysh_aliases (auto-loaded in REPL)");
     puts("Assignments: NAME=value, export NAME=value, unset NAME");
@@ -991,6 +1264,16 @@ int run_builtin(const Command *cmd) {
         return builtin_source(cmd);
     if (strcmp(name, "command") == 0)
         return builtin_command(cmd);
+    if (strcmp(name, "printf") == 0)
+        return builtin_printf(cmd);
+    if (strcmp(name, "read") == 0)
+        return builtin_read(cmd);
+    if (strcmp(name, "test") == 0 || strcmp(name, "[") == 0)
+        return builtin_test(cmd);
+    if (strcmp(name, "set") == 0)
+        return builtin_set(cmd);
+    if (strcmp(name, "umask") == 0)
+        return builtin_umask(cmd);
     return 127;
 }
 

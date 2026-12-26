@@ -158,7 +158,9 @@ echo hi 2>&1 | wc -l
 **Builtins**
 
 `cd` (including `cd -`), `pwd`, `exit`, `export`, `unset`, `history`,
-`help`, `wait`, `type`, `alias`, `unalias`, `true`, `false`.
+`help`, `wait`, `type`, `alias`, `unalias`, `echo`, `printf`, `read`,
+`test`/`[`, `eval`, `exec`, `source`/`.`, `command`, `umask`, `set`,
+`true`, `false`, `:`.
 
 `alias NAME='command'` defines a simple command alias; `alias` lists them,
 `alias NAME` shows one, and `unalias NAME` removes it. `alias --save` writes
