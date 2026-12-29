@@ -344,6 +344,51 @@ Return failure.
 .TP
 .B :
 Do nothing; return success.
+.TP
+.BI undo " [N|--preview]"
+Restore shell state
+.I N
+checkpoints back (default 1), printing a diff of the changes.
+With
+.BR --preview ,
+show the diff without restoring anything.
+.TP
+.BI redo " [N|--preview]"
+Reapply
+.I N
+previously undone state changes (default 1), printing a diff.
+With
+.BR --preview ,
+show the diff without restoring anything.
+.TP
+.B snapshots
+List saved state checkpoints and the number of pending redo steps.
+.TP
+.BI checkpoint " [" label "]"
+Save a named state checkpoint by hand.
+.SH STATE TIME TRAVEL
+.B tinysh
+automatically snapshots its own shell state before state-changing interactive
+commands and keeps the last 64 checkpoints.  Tracked state includes the working
+directory, environment variables, aliases, the directory stack, readonly
+variables, and
+.BR umask .
+File modifications by external commands are not tracked.
+.PP
+.B undo
+and
+.B redo
+restore snapshots and display a diff of what changed
+.RB ( cwd ,
+.BR + / \- / ~
+variables, aliases, readonly flags, directory stack size, and
+.BR umask ).
+Running any new state-changing command clears the redo stack.
+.PP
+This facility is unique to
+.BR tinysh ;
+bash, zsh, fish, and other mainstream shells have no built-in undo for shell
+state.
 .SH PROMPT
 The primary prompt is taken from
 .BR PS1 .

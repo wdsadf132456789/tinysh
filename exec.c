@@ -58,6 +58,10 @@ const char *const g_builtin_names[] = {
     "dirs",
     "ulimit",
     "jobs",
+    "undo",
+    "redo",
+    "snapshots",
+    "checkpoint",
     NULL
 };
 
@@ -1917,6 +1921,444 @@ static int builtin_set(const Command *cmd) {
     return status;
 }
 
+/* ------------------------------------------------------------------ *
+ * State time travel: checkpoints of shell state (cwd, environment,
+ * aliases, directory stack, umask) with undo, redo, and diff preview.
+ * ------------------------------------------------------------------ */
+#define MAX_SNAPSHOTS 64
+
+typedef struct {
+    char *label;
+    char *cwd;
+    char **env;       /* NULL-terminated array of owned "NAME=VALUE" */
+    char **anames;    /* owned alias names */
+    char **avalues;   /* owned alias values (may be NULL) */
+    int naliases;
+    char **dirs;      /* owned directory stack entries */
+    int ndirs;
+    char **ronames;   /* owned readonly variable names */
+    int nreadonly;
+    mode_t umask;
+    time_t when;
+} StateSnapshot;
+
+static StateSnapshot g_undo_stack[MAX_SNAPSHOTS];
+static int g_undo_len = 0;
+static StateSnapshot g_redo_stack[MAX_SNAPSHOTS];
+static int g_redo_len = 0;
+
+static StateSnapshot state_capture(const char *label) {
+    StateSnapshot s;
+    memset(&s, 0, sizeof s);
+    s.label = strdup(label ? label : "");
+
+    char cwd[PATH_MAX];
+    s.cwd = strdup(getcwd(cwd, sizeof cwd) ? cwd : ".");
+
+    size_t nenv = 0;
+    for (char **e = environ; *e; e++)
+        nenv++;
+    s.env = calloc(nenv + 1, sizeof *s.env);
+    if (s.env) {
+        size_t k = 0;
+        for (char **e = environ; *e; e++) {
+            s.env[k] = strdup(*e);
+            if (s.env[k])
+                k++;
+        }
+        s.env[k] = NULL;
+    }
+
+    if (g_naliases > 0) {
+        s.anames = calloc((size_t)g_naliases, sizeof *s.anames);
+        s.avalues = calloc((size_t)g_naliases, sizeof *s.avalues);
+        if (s.anames && s.avalues) {
+            for (int i = 0; i < g_naliases; i++) {
+                s.anames[i] = strdup(g_aliases[i].name);
+                s.avalues[i] = g_aliases[i].value ? strdup(g_aliases[i].value) : NULL;
+                if (s.anames[i])
+                    s.naliases++;
+            }
+        }
+    }
+    if (dir_stack_len > 0) {
+        s.dirs = calloc((size_t)dir_stack_len, sizeof *s.dirs);
+        if (s.dirs) {
+            for (int i = 0; i < dir_stack_len; i++) {
+                s.dirs[i] = strdup(dir_stack[i]);
+                if (s.dirs[i])
+                    s.ndirs++;
+            }
+        }
+    }
+    if (g_nreadonly > 0) {
+        s.ronames = calloc((size_t)g_nreadonly, sizeof *s.ronames);
+        if (s.ronames) {
+            for (int i = 0; i < g_nreadonly; i++) {
+                s.ronames[i] = strdup(g_readonly[i]);
+                if (s.ronames[i])
+                    s.nreadonly++;
+            }
+        }
+    }
+    s.umask = umask(0);
+    umask(s.umask);
+    s.when = time(NULL);
+    return s;
+}
+
+static void state_free(StateSnapshot *s) {
+    free(s->label);
+    free(s->cwd);
+    if (s->env) {
+        for (size_t i = 0; s->env[i]; i++)
+            free(s->env[i]);
+        free(s->env);
+    }
+    for (int i = 0; i < s->naliases; i++) {
+        free(s->anames[i]);
+        free(s->avalues[i]);
+    }
+    free(s->anames);
+    free(s->avalues);
+    for (int i = 0; i < s->ndirs; i++)
+        free(s->dirs[i]);
+    free(s->dirs);
+    for (int i = 0; i < s->nreadonly; i++)
+        free(s->ronames[i]);
+    free(s->ronames);
+    memset(s, 0, sizeof *s);
+}
+
+static void state_push(StateSnapshot *stack, int *len, StateSnapshot s) {
+    if (*len >= MAX_SNAPSHOTS) {
+        state_free(&stack[0]);
+        memmove(stack, stack + 1, (size_t)(MAX_SNAPSHOTS - 1) * sizeof stack[0]);
+        (*len)--;
+    }
+    stack[(*len)++] = s;
+}
+
+static void state_clear_redo(void) {
+    for (int i = 0; i < g_redo_len; i++)
+        state_free(&g_redo_stack[i]);
+    g_redo_len = 0;
+}
+
+static const char *state_env_get(const StateSnapshot *s, const char *name) {
+    if (!s->env)
+        return NULL;
+    size_t n = strlen(name);
+    for (size_t i = 0; s->env[i]; i++) {
+        const char *e = s->env[i];
+        if (strncmp(e, name, n) == 0 && e[n] == '=')
+            return e + n + 1;
+    }
+    return NULL;
+}
+
+static const char *state_alias_get(const StateSnapshot *s, const char *name) {
+    for (int i = 0; i < s->naliases; i++) {
+        if (strcmp(s->anames[i], name) == 0)
+            return s->avalues[i];
+    }
+    return NULL;
+}
+
+static int state_restore(const StateSnapshot *s) {
+    if (s->cwd && chdir(s->cwd) != 0)
+        fprintf(stderr, "tinysh: state restore: %s: %s\n", s->cwd, strerror(errno));
+
+    clearenv();
+    if (s->env) {
+        for (size_t i = 0; s->env[i]; i++) {
+            const char *eq = strchr(s->env[i], '=');
+            if (!eq)
+                continue;
+            char *name = strndup(s->env[i], (size_t)(eq - s->env[i]));
+            if (name) {
+                setenv(name, eq + 1, 1);
+                free(name);
+            }
+        }
+    }
+    if (s->cwd)
+        setenv("PWD", s->cwd, 1);
+
+    for (int i = 0; i < g_naliases; i++)
+        free(g_aliases[i].value);
+    g_naliases = 0;
+    for (int i = 0; i < s->naliases; i++) {
+        if (g_naliases >= MAX_ALIASES)
+            break;
+        snprintf(g_aliases[g_naliases].name, sizeof g_aliases[g_naliases].name,
+                 "%s", s->anames[i]);
+        g_aliases[g_naliases].value = s->avalues[i] ? strdup(s->avalues[i]) : NULL;
+        g_naliases++;
+    }
+
+    dir_stack_clear();
+    for (int i = 0; i < s->ndirs; i++) {
+        if (dir_stack_push(s->dirs[i]) != 0)
+            break;
+    }
+    for (int i = 0; i < g_nreadonly; i++)
+        free(g_readonly[i]);
+    g_nreadonly = 0;
+    for (int i = 0; i < s->nreadonly; i++) {
+        if (mark_readonly(s->ronames[i]) != 0)
+            break;
+    }
+    umask(s->umask);
+    return 0;
+}
+
+/* Print the state changes needed to go from a to b. */
+static int state_diff(const StateSnapshot *a, const StateSnapshot *b) {
+    int changes = 0;
+    if (a->cwd && b->cwd && strcmp(a->cwd, b->cwd) != 0) {
+        printf("  cwd: %s -> %s\n", a->cwd, b->cwd);
+        changes++;
+    }
+    if (a->env) {
+        for (size_t i = 0; a->env[i]; i++) {
+            const char *eq = strchr(a->env[i], '=');
+            if (!eq)
+                continue;
+            size_t n = (size_t)(eq - a->env[i]);
+            char *name = strndup(a->env[i], n);
+            if (!name)
+                continue;
+            const char *v = state_env_get(b, name);
+            if (!v) {
+                printf("  - %.*s (was '%s')\n", (int)n, a->env[i], eq + 1);
+                changes++;
+            } else if (strcmp(v, eq + 1) != 0) {
+                printf("  ~ %.*s: '%s' -> '%s'\n", (int)n, a->env[i], eq + 1, v);
+                changes++;
+            }
+            free(name);
+        }
+    }
+    if (b->env) {
+        for (size_t i = 0; b->env[i]; i++) {
+            const char *eq = strchr(b->env[i], '=');
+            if (!eq)
+                continue;
+            size_t n = (size_t)(eq - b->env[i]);
+            char *name = strndup(b->env[i], n);
+            if (!name)
+                continue;
+            if (!state_env_get(a, name)) {
+                printf("  + %s\n", b->env[i]);
+                changes++;
+            }
+            free(name);
+        }
+    }
+    for (int i = 0; i < a->naliases; i++) {
+        const char *v = state_alias_get(b, a->anames[i]);
+        const char *old = a->avalues[i];
+        if (!v) {
+            printf("  - alias %s\n", a->anames[i]);
+            changes++;
+        } else if ((!old && v) || (old && strcmp(old, v) != 0)) {
+            printf("  ~ alias %s: %s -> %s\n", a->anames[i], old ? old : "", v);
+            changes++;
+        }
+    }
+    for (int i = 0; i < b->naliases; i++) {
+        if (!state_alias_get(a, b->anames[i])) {
+            printf("  + alias %s=%s\n", b->anames[i], b->avalues[i] ? b->avalues[i] : "");
+            changes++;
+        }
+    }
+    for (int i = 0; i < a->nreadonly; i++) {
+        int found = 0;
+        for (int j = 0; j < b->nreadonly; j++) {
+            if (strcmp(a->ronames[i], b->ronames[j]) == 0) { found = 1; break; }
+        }
+        if (!found) {
+            printf("  - readonly %s\n", a->ronames[i]);
+            changes++;
+        }
+    }
+    for (int i = 0; i < b->nreadonly; i++) {
+        int found = 0;
+        for (int j = 0; j < a->nreadonly; j++) {
+            if (strcmp(b->ronames[i], a->ronames[j]) == 0) { found = 1; break; }
+        }
+        if (!found) {
+            printf("  + readonly %s\n", b->ronames[i]);
+            changes++;
+        }
+    }
+    if (a->ndirs != b->ndirs) {
+        printf("  dirs: %d -> %d\n", a->ndirs, b->ndirs);
+        changes++;
+    }
+    if (a->umask != b->umask) {
+        printf("  umask: %04o -> %04o\n", (unsigned)a->umask, (unsigned)b->umask);
+        changes++;
+    }
+    return changes;
+}
+
+static int state_is_mutating_line(const char *line) {
+    static const char *const mutators[] = {
+        "cd", "pushd", "popd", "dirs", "export", "unset", "readonly",
+        "alias", "unalias", "umask", "read", "set", "source", ".",
+        "eval", "exec", "checkpoint", NULL
+    };
+    const char *p = line;
+    while (*p && isspace((unsigned char)*p))
+        p++;
+    const char *start = p;
+    while (*p && !isspace((unsigned char)*p) && *p != ';' &&
+           *p != '|' && *p != '&')
+        p++;
+    size_t n = (size_t)(p - start);
+    for (int i = 0; mutators[i]; i++) {
+        if (strlen(mutators[i]) == n && strncmp(start, mutators[i], n) == 0)
+            return 1;
+    }
+    if (strchr(line, '=') != NULL)
+        return 1;
+    return 0;
+}
+
+void state_auto_checkpoint(const char *line) {
+    if (!state_is_mutating_line(line))
+        return;
+    state_push(g_undo_stack, &g_undo_len, state_capture(line));
+    state_clear_redo();
+}
+
+static int builtin_checkpoint(const Command *cmd) {
+    const char *label = (cmd->argc > 1) ? cmd->argv[1] : "checkpoint";
+    state_push(g_undo_stack, &g_undo_len, state_capture(label));
+    state_clear_redo();
+    printf("checkpoint #%d saved: %s\n", g_undo_len, label);
+    return 0;
+}
+
+static int builtin_snapshots(const Command *cmd) {
+    if (cmd->argc > 1) {
+        fprintf(stderr, "tinysh: snapshots: too many arguments\n");
+        return 1;
+    }
+    for (int i = 0; i < g_undo_len; i++) {
+        const StateSnapshot *s = &g_undo_stack[i];
+        printf("%3d  %-20s  %s\n", i + 1,
+               s->label && *s->label ? s->label : "(state)",
+               s->cwd ? s->cwd : "?");
+    }
+    printf("%d checkpoint(s), %d redo step(s) pending\n", g_undo_len, g_redo_len);
+    return 0;
+}
+
+static int builtin_undo(const Command *cmd) {
+    int preview = 0;
+    long n = 1;
+    for (int i = 1; i < cmd->argc; i++) {
+        const char *a = cmd->argv[i];
+        if (strcmp(a, "--preview") == 0 || strcmp(a, "-n") == 0) preview = 1;
+        else {
+            char *end = NULL;
+            errno = 0;
+            long v = strtol(a, &end, 10);
+            if (errno != 0 || !end || *end != '\0' || v < 1) {
+                fprintf(stderr, "tinysh: undo: %s: invalid argument\n", a);
+                return 2;
+            }
+            n = v;
+        }
+    }
+    if (g_undo_len < 1) {
+        puts("undo: nothing to undo");
+        return 1;
+    }
+    if (n > g_undo_len)
+        n = g_undo_len;
+
+    StateSnapshot before = state_capture(NULL);
+    if (preview) {
+        const StateSnapshot *dest = &g_undo_stack[g_undo_len - (int)n];
+        printf("undo %ld preview -> %s:\n", n, dest->label ? dest->label : "(state)");
+        int c = state_diff(&before, dest);
+        if (!c) puts("  (no state changes)");
+        state_free(&before);
+        return 0;
+    }
+
+    const char *label = g_undo_stack[g_undo_len - (int)n].label;
+    for (int k = g_undo_len - 1; k >= g_undo_len - (int)n; k--) {
+        StateSnapshot cur = state_capture("redo");
+        state_restore(&g_undo_stack[k]);
+        state_push(g_redo_stack, &g_redo_len, cur);
+    }
+    StateSnapshot after = state_capture(NULL);
+    printf("undo %ld -> %s\n", n, label && *label ? label : "(state)");
+    int c = state_diff(&before, &after);
+    if (!c) puts("  (no state changes)");
+    state_free(&before);
+    state_free(&after);
+    for (int k = g_undo_len - (int)n; k < g_undo_len; k++)
+        state_free(&g_undo_stack[k]);
+    g_undo_len -= (int)n;
+    return 0;
+}
+
+static int builtin_redo(const Command *cmd) {
+    int preview = 0;
+    long n = 1;
+    for (int i = 1; i < cmd->argc; i++) {
+        const char *a = cmd->argv[i];
+        if (strcmp(a, "--preview") == 0 || strcmp(a, "-n") == 0) preview = 1;
+        else {
+            char *end = NULL;
+            errno = 0;
+            long v = strtol(a, &end, 10);
+            if (errno != 0 || !end || *end != '\0' || v < 1) {
+                fprintf(stderr, "tinysh: redo: %s: invalid argument\n", a);
+                return 2;
+            }
+            n = v;
+        }
+    }
+    if (g_redo_len < 1) {
+        puts("redo: nothing to redo");
+        return 1;
+    }
+    if (n > g_redo_len)
+        n = g_redo_len;
+
+    StateSnapshot before = state_capture(NULL);
+    if (preview) {
+        const StateSnapshot *dest = &g_redo_stack[g_redo_len - 1];
+        printf("redo %ld preview -> %s:\n", n, dest->label ? dest->label : "(state)");
+        int c = state_diff(&before, dest);
+        if (!c) puts("  (no state changes)");
+        state_free(&before);
+        return 0;
+    }
+
+    for (long step = 0; step < n; step++) {
+        StateSnapshot target = g_redo_stack[--g_redo_len];
+        StateSnapshot cur = state_capture("undo");
+        state_restore(&target);
+        state_push(g_undo_stack, &g_undo_len, cur);
+        state_free(&target);
+    }
+    StateSnapshot after = state_capture(NULL);
+    printf("redo %ld\n", n);
+    int c = state_diff(&before, &after);
+    if (!c) puts("  (no state changes)");
+    state_free(&before);
+    state_free(&after);
+    return 0;
+}
+
 static const struct {
     const char *name;
     const char *usage;
@@ -1955,6 +2397,10 @@ static const struct {
     { "unalias",    "unalias NAME..." },
     { "unset",      "unset NAME..." },
     { "wait",       "wait [PID...]   (wait for background jobs)" },
+    { "undo",       "undo [N|--preview]   (restore shell state N checkpoints back)" },
+    { "redo",       "redo [N|--preview]   (reapply undone shell state)" },
+    { "snapshots",  "snapshots   (list state checkpoints and pending redo steps)" },
+    { "checkpoint", "checkpoint [LABEL]   (save a manual state checkpoint)" },
     { NULL, NULL }
 };
 
@@ -2067,6 +2513,14 @@ int run_builtin(const Command *cmd) {
         return builtin_ulimit(cmd);
     if (strcmp(name, "jobs") == 0)
         return builtin_jobs(cmd);
+    if (strcmp(name, "undo") == 0)
+        return builtin_undo(cmd);
+    if (strcmp(name, "redo") == 0)
+        return builtin_redo(cmd);
+    if (strcmp(name, "snapshots") == 0)
+        return builtin_snapshots(cmd);
+    if (strcmp(name, "checkpoint") == 0)
+        return builtin_checkpoint(cmd);
     return 127;
 }
 

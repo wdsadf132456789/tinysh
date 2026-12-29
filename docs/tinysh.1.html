@@ -74,6 +74,7 @@
 <a href="#OPTIONS">OPTIONS</a><br>
 <a href="#SYNTAX">SYNTAX</a><br>
 <a href="#BUILTINS">BUILTINS</a><br>
+<a href="#STATE TIME TRAVEL">STATE TIME TRAVEL</a><br>
 <a href="#PROMPT">PROMPT</a><br>
 <a href="#LINE EDITING">LINE EDITING</a><br>
 <a href="#INSTALLATION">INSTALLATION</a><br>
@@ -501,6 +502,57 @@ with <i>status</i> or the last command&rsquo;s status.</p>
 <td width="51%">
 </td></tr>
 </table>
+
+<p style="margin-left:6%;"><b>undo</b>
+<i>[N|--preview]</i></p>
+
+<p style="margin-left:15%;">Restore shell state <i>N</i>
+checkpoints back (default 1), printing a diff of the
+changes. With <b>--preview</b>, show the diff without
+restoring anything.</p>
+
+<p style="margin-left:6%;"><b>redo</b>
+<i>[N|--preview]</i></p>
+
+<p style="margin-left:15%;">Reapply <i>N</i> previously
+undone state changes (default 1), printing a diff. With
+<b>--preview</b>, show the diff without restoring
+anything.</p>
+
+<p style="margin-left:6%;"><b>snapshots</b></p>
+
+<p style="margin-left:15%;">List saved state checkpoints
+and the number of pending redo steps.</p>
+
+<p style="margin-left:6%;"><b>checkpoint</b>
+<i>[</i><b>label</b><i>]</i></p>
+
+<p style="margin-left:15%;">Save a named state checkpoint
+by hand.</p>
+
+<h2>STATE TIME TRAVEL
+<a name="STATE TIME TRAVEL"></a>
+</h2>
+
+
+<p style="margin-left:6%; margin-top: 1em"><b>tinysh</b>
+automatically snapshots its own shell state before
+state-changing interactive commands and keeps the last 64
+checkpoints. Tracked state includes the working directory,
+environment variables, aliases, the directory stack,
+readonly variables, and <b>umask</b>. File modifications by
+external commands are not tracked.</p>
+
+<p style="margin-left:6%; margin-top: 1em"><b>undo</b> and
+<b>redo</b> restore snapshots and display a diff of what
+changed (<b>cwd</b>, <b>+</b>/<b>-</b>/<b>˜</b> variables,
+aliases, readonly flags, directory stack size, and
+<b>umask</b>). Running any new state-changing command clears
+the redo stack.</p>
+
+<p style="margin-left:6%; margin-top: 1em">This facility is
+unique to <b>tinysh</b>; bash, zsh, fish, and other
+mainstream shells have no built-in undo for shell state.</p>
 
 <h2>PROMPT
 <a name="PROMPT"></a>

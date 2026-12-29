@@ -157,10 +157,11 @@ echo hi 2>&1 | wc -l
 
 **Builtins**
 
-`:`, `.`, `[`, `alias`, `cd`, `command`, `dirs`, `echo`, `eval`, `exec`,
-`exit`, `export`, `false`, `help`, `history`, `jobs`, `popd`, `printf`,
-`pushd`, `pwd`, `read`, `readonly`, `return`, `set`, `source`, `test`,
-`times`, `true`, `type`, `ulimit`, `umask`, `unalias`, `unset`, `wait`.
+`:`, `.`, `[`, `alias`, `cd`, `checkpoint`, `command`, `dirs`, `echo`,
+`eval`, `exec`, `exit`, `export`, `false`, `help`, `history`, `jobs`,
+`popd`, `printf`, `pushd`, `pwd`, `read`, `readonly`, `redo`, `return`,
+`set`, `snapshots`, `source`, `test`, `times`, `true`, `type`, `ulimit`,
+`umask`, `unalias`, `undo`, `unset`, `wait`.
 
 Run `help` for the full list, or `help NAME` for a builtin's usage.
 
@@ -177,6 +178,8 @@ Run `help` for the full list, or `help NAME` for a builtin's usage.
 - `readonly` marks variables that cannot be reassigned or unset.
 - `return [CODE]` exits a sourced script; `times` prints CPU times;
   `ulimit` gets/sets resource limits; `jobs` lists background jobs.
+- `undo [N|--preview]`, `redo [N|--preview]`, `snapshots`, and
+  `checkpoint [LABEL]` implement state time travel (see below).
 - `help [BUILTIN]` prints general syntax or per-builtin usage.
 
 `alias NAME='command'` defines a simple command alias; `alias` lists them,
@@ -204,6 +207,34 @@ Supported escapes: `\w`, `\W`, `\u`, `\h`, `\H`, `\$`, `\n`, `\t`, `\d`,
 `\!`, `\s`, `\e`, octal `\033`, and `\[`/`\]` (accepted and ignored).
 `NO_COLOR` disables the colored default, syntax highlighting, and inline
 autosuggestions.
+
+## State time travel (unique to tinysh)
+
+No bash, zsh, fish, or other mainstream shell can undo its own state.
+tinysh automatically snapshots shell state before state-changing interactive
+commands (`cd`, `export`, `unset`, `readonly`, `alias`, `unalias`, `umask`,
+`read`, `set`, `pushd`, `popd`, `dirs`, `source`, `eval`, `exec`, and
+assignments), keeping the last 64 checkpoints.
+
+Tracked state: working directory, environment variables, aliases, directory
+stack, readonly variables, and `umask`. File changes made by external commands
+are not tracked.
+
+```sh
+cd /tmp
+export PROJECT=demo
+alias ll='ls -la'
+snapshots                 # list checkpoints with the command that preceded them
+undo --preview            # show a diff of what undo would change
+undo                      # undo the last state change (prints the diff)
+undo 3                    # step back three checkpoints
+redo                      # reapply an undone state change
+checkpoint before-test    # save a named checkpoint by hand
+```
+
+`undo`/`redo` print a readable diff (`cwd`, `+`/`-`/`~` variables, aliases,
+readonly flags, directory stack size, `umask`). Any new state-changing command
+clears the redo stack.
 
 ## Limits
 

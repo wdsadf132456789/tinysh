@@ -78,6 +78,14 @@ if grep -q 'builtin_pushd' exec.c 2>/dev/null; then
 \t@test "$$(printf 'a:b\\n' | ./tinysh -c 'read -d : X; echo $$X')" = "a" || { echo "check failed: read -d"; exit 1; }
 EOF
 fi
+if grep -q 'builtin_undo' exec.c 2>/dev/null; then
+  cat >> "$CHECK_EXTRA_FILE" <<'EOF'
+\t@test "$$(./tinysh -c 'checkpoint base >/dev/null; export TT=hi; undo >/dev/null; echo [$$TT]')" = "[]" || { echo "check failed: undo env"; exit 1; }
+\t@test "$$(./tinysh -c 'checkpoint base >/dev/null; cd /tmp; undo >/dev/null; pwd')" = "`pwd`" || { echo "check failed: undo cwd"; exit 1; }
+\t@test "$$(./tinysh -c 'checkpoint base >/dev/null; cd /tmp; undo >/dev/null; redo >/dev/null; pwd')" = "/tmp" || { echo "check failed: redo cwd"; exit 1; }
+\t@test "$$(./tinysh -c 'checkpoint base >/dev/null; export TT=hi; undo --preview | grep -q -- "- TT" && echo yes')" = "yes" || { echo "check failed: undo preview"; exit 1; }
+EOF
+fi
 CHECK_EXTRA=$(cat "$CHECK_EXTRA_FILE")
 rm -f "$CHECK_EXTRA_FILE"
 

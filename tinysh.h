@@ -68,5 +68,6 @@ int run_pipeline(Command cmds[], int n, int background);
 int run_builtin(const Command *cmd);
 int is_builtin(const char *name);
 void shell_signals(void);
+void state_auto_checkpoint(const char *line);
 
 #endif

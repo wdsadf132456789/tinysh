@@ -506,6 +506,7 @@ static int repl(void) {
             break;
         if (*line) {
             line_history_add(line);
+            state_auto_checkpoint(line);
             run_line(line);
         }
         free(line);
