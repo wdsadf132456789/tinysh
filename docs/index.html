@@ -37,11 +37,12 @@
       rgba(0, 0, 0, 0.08) 4px
     );
   }
-  h1, h2 { color: var(--text-bright); }
+  h1, h2, h3 { color: var(--text-bright); }
   h1 { font-size: 2.2rem; margin-bottom: .25rem; }
   h1::before { content: "$ "; color: var(--accent); }
   h2 { margin-top: 2.25rem; border-bottom: 1px solid var(--border); padding-bottom: .3rem; }
   h2::before { content: "> "; color: var(--accent); }
+  h3 { margin-top: 1.5rem; font-size: 1.05rem; }
   a { color: var(--accent); }
   a:hover { color: var(--text-bright); }
   pre {
@@ -84,6 +85,7 @@
 <body>
 <nav class="site-nav">
   <a href="./">tinysh</a>
+  <a href="tinysh.1.html">manual</a>
   <a href="https://github.com/wdsadf132456789/tinysh">GitHub</a>
 </nav>
 <main>
@@ -92,7 +94,49 @@
   <p>Fish-style syntax highlighting, inline history autosuggestions, reverse
   search, tab completion, aliases, command substitution, and a bash-like
   language &mdash; in a single small C binary with no runtime dependencies.</p>
+  <p><strong>New:</strong> built-in <em>state time travel</em> &mdash; undo, redo,
+  and diff your own shell state. Neither bash, zsh, nor fish can do this.</p>
   <p><a class="btn" href="tinysh.1.html">Read the man page</a></p>
+
+  <h2>State time travel</h2>
+  <p>tinysh automatically snapshots the working directory, environment
+  variables, aliases, directory stack, readonly variables, and <code>umask</code>
+  before state-changing interactive commands (last 64 checkpoints).</p>
+  <pre><code>cd /tmp
+export PROJECT=demo
+alias ll='ls -la'
+snapshots                 # list checkpoints with their commands
+undo --preview            # show a diff without changing anything
+undo                      # step back, printing the state diff
+undo 3                    # step back three checkpoints
+redo                      # reapply an undone state change
+checkpoint before-test    # save a named checkpoint by hand</code></pre>
+  <p>Example diff:</p>
+  <pre><code>undo 1 -&gt; export PROJECT=demo
+  cwd: /tmp -&gt; /home/who/tinysh.project
+  ~ PWD: '/tmp' -&gt; '/home/who/tinysh.project'
+  - PROJECT (was 'demo')</code></pre>
+
+  <h2>Builtins</h2>
+  <p><code>:</code> <code>.</code> <code>[</code> <code>alias</code> <code>cd</code>
+  <code>checkpoint</code> <code>command</code> <code>dirs</code> <code>echo</code>
+  <code>eval</code> <code>exec</code> <code>exit</code> <code>export</code>
+  <code>false</code> <code>help</code> <code>history</code> <code>jobs</code>
+  <code>popd</code> <code>printf</code> <code>pushd</code> <code>pwd</code>
+  <code>read</code> <code>readonly</code> <code>redo</code> <code>return</code>
+  <code>set</code> <code>snapshots</code> <code>source</code> <code>test</code>
+  <code>times</code> <code>true</code> <code>type</code> <code>ulimit</code>
+  <code>umask</code> <code>unalias</code> <code>undo</code> <code>unset</code>
+  <code>wait</code></p>
+  <p>Run <code>help</code> for the list, or <code>help NAME</code> for a builtin's
+  usage. Highlights include:</p>
+  <ul>
+    <li><code>readonly</code> enforcement across assignments, <code>export</code>, <code>read</code>, and <code>unset</code></li>
+    <li>Directory stack: <code>pushd</code>, <code>popd</code>, <code>dirs</code> (with <code>+N</code>/<code>-N</code> indexing)</li>
+    <li><code>read -r -s -p -d -n -t</code>, <code>printf</code>, <code>test</code> with <code>! -a -o ( )</code></li>
+    <li><code>history -c | -w | -r</code>, <code>return</code> from sourced scripts, <code>times</code>, <code>ulimit</code>, <code>jobs</code></li>
+    <li><code>cd</code>/<code>pwd -L|-P</code>, <code>set -e|-u|-x</code>, <code>umask -S</code></li>
+  </ul>
 
   <h2>Install</h2>
   <p>Arch package (the <code>PKGBUILD</code> builds the v0.5 tarball with pinned
@@ -101,17 +145,24 @@
   <pre><code>git clone -b makepkg https://github.com/wdsadf132456789/tinysh.git
 cd tinysh
 makepkg -si</code></pre>
-  <p>Or from source:</p>
+  <p>Or from source (newest features are on <code>main</code>):</p>
   <pre><code>./configure
 make
 make check
 sudo make install</code></pre>
-  <p>Then read the installed manual with <code>man tinysh</code>.</p>
+  <p>Then read the installed manual with <code>man tinysh</code>, or the
+  <a href="tinysh.1.html">online manual</a>.</p>
 
   <h2>Try it</h2>
   <pre><code>./tinysh -c 'echo "tinysh ok"'
 ./tinysh -c 'type cd'
+./tinysh -c 'checkpoint base; export X=hi; undo --preview'
 ./tinysh --help</code></pre>
+
+  <h2>Limits</h2>
+  <p>No interactive job control (<code>Ctrl-Z</code>, <code>fg</code>, <code>bg</code>),
+  arithmetic <code>$((...))</code>, arrays, functions, here-documents, or
+  positional parameters. State time travel tracks shell state, not file changes.</p>
 
   <h2>Links</h2>
   <ul>
