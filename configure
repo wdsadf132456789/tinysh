@@ -66,6 +66,18 @@ if grep -q 'builtin_alias' exec.c 2>/dev/null; then
 \t@test -z "$$(./tinysh -c 'alias hi="echo hi"; alias --remove hi; alias')" || { echo "check failed: alias --remove"; exit 1; }
 EOF
 fi
+if grep -q 'builtin_pushd' exec.c 2>/dev/null; then
+  cat >> "$CHECK_EXTRA_FILE" <<'EOF'
+\t@test "$$(./tinysh -c 'readonly RO=hi; RO=bye; echo $$RO')" = "hi" || { echo "check failed: readonly"; exit 1; }
+\t@./tinysh -c 'readonly RO=hi; unset RO' >/dev/null 2>&1; test $$? -ne 0 || { echo "check failed: readonly unset"; exit 1; }
+\t@test "$$(./tinysh -c 'help readonly | head -n 1')" = "readonly [-p] [NAME[=VALUE]...]   (cannot be changed or unset)" || { echo "check failed: help topic"; exit 1; }
+\t@test "$$(./tinysh -c 'test -n abc -a ! -z x; echo $$?')" = "0" || { echo "check failed: test -a"; exit 1; }
+\t@test "$$(./tinysh -c 'pushd / >/dev/null; popd >/dev/null; pwd')" = "`pwd`" || { echo "check failed: pushd/popd"; exit 1; }
+\t@test "$$(./tinysh -c 'ulimit -n')" -gt 0 || { echo "check failed: ulimit"; exit 1; }
+\t@test -n "$$(./tinysh -c 'times')" || { echo "check failed: times"; exit 1; }
+\t@test "$$(printf 'a:b\\n' | ./tinysh -c 'read -d : X; echo $$X')" = "a" || { echo "check failed: read -d"; exit 1; }
+EOF
+fi
 CHECK_EXTRA=$(cat "$CHECK_EXTRA_FILE")
 rm -f "$CHECK_EXTRA_FILE"
 

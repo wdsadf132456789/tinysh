@@ -13,6 +13,7 @@
 #include <termios.h>
 #include <unistd.h>
 #include "line.h"
+#include "tinysh.h"
 
 #define HIST_MAX 1000
 #define EDIT_MAX 4096
@@ -25,11 +26,6 @@
 #define C_OP      "\033[35m"
 #define C_COMMENT "\033[90m"
 #define C_SUGGEST "\033[90m"
-
-static const char *const complete_builtins[] = {
-    "cd", "pwd", "exit", "export", "unset",
-    "history", "help", "wait", "type", "true", "false", NULL
-};
 
 static int g_color = 1;
 
@@ -181,8 +177,8 @@ static CmdCache cmd_cache[CMD_CACHE];
 static int cmd_cache_next;
 
 static int command_in_path(const char *name) {
-    for (int i = 0; complete_builtins[i]; i++) {
-        if (strcmp(name, complete_builtins[i]) == 0)
+    for (int i = 0; g_builtin_names[i]; i++) {
+        if (strcmp(name, g_builtin_names[i]) == 0)
             return 1;
     }
 
@@ -674,9 +670,9 @@ static int matches_add(Matches *m, const char *s) {
 }
 
 static void complete_commands(Matches *m, const char *prefix, size_t plen) {
-    for (int i = 0; complete_builtins[i]; i++) {
-        if (strncmp(complete_builtins[i], prefix, plen) == 0)
-            matches_add(m, complete_builtins[i]);
+    for (int i = 0; g_builtin_names[i]; i++) {
+        if (strncmp(g_builtin_names[i], prefix, plen) == 0)
+            matches_add(m, g_builtin_names[i]);
     }
 
     const char *path = getenv("PATH");

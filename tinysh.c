@@ -291,7 +291,7 @@ int run_commands(const char *line, int prevalidate) {
         }
         free_pipeline(&original);
         free(expanded);
-        if (g_exit_requested || r2 < 0)
+        if (g_exit_requested || g_return_requested || r2 < 0)
             break;
     }
 
@@ -316,6 +316,7 @@ char *capture_command(const char *cmd) {
             _exit(126);
         close(pipefd[1]);
         g_exit_requested = 0;
+        g_return_requested = 0;
         run_commands(cmd, 0);
         fflush(stdout);
         _exit(g_last_status & 255);

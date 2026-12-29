@@ -6,8 +6,12 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <poll.h>
+#include <sys/resource.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
+#include <termios.h>
+#include <time.h>
 #include <unistd.h>
 #include "line.h"
 #include "tinysh.h"
@@ -19,7 +23,7 @@ int g_exit_requested = 0;
 int g_interactive = 0;
 long g_last_bg_pid = 0;
 
-static const char *const builtins[] = {
+const char *const g_builtin_names[] = {
     ":",
     ".",
     "[",
@@ -46,6 +50,14 @@ static const char *const builtins[] = {
     "test",
     "set",
     "umask",
+    "times",
+    "readonly",
+    "return",
+    "pushd",
+    "popd",
+    "dirs",
+    "ulimit",
+    "jobs",
     NULL
 };
 
@@ -231,8 +243,8 @@ char *expand_aliases(const char *line) {
 int is_builtin(const char *name) {
     if (!name)
         return 0;
-    for (int i = 0; builtins[i]; i++) {
-        if (strcmp(name, builtins[i]) == 0)
+    for (int i = 0; g_builtin_names[i]; i++) {
+        if (strcmp(name, g_builtin_names[i]) == 0)
             return 1;
     }
     return 0;
@@ -248,6 +260,47 @@ static int valid_name(const char *s) {
             return 0;
     }
     return 1;
+}
+
+/* Read-only variables are tracked by name so assignments, export, read,
+   and unset cannot modify or remove them. */
+#define MAX_READONLY 128
+
+static char *g_readonly[MAX_READONLY];
+static int g_nreadonly = 0;
+
+static int is_readonly(const char *name) {
+    for (int i = 0; i < g_nreadonly; i++) {
+        if (strcmp(g_readonly[i], name) == 0)
+            return 1;
+    }
+    return 0;
+}
+
+static int mark_readonly(const char *name) {
+    if (is_readonly(name))
+        return 0;
+    if (g_nreadonly >= MAX_READONLY) {
+        fprintf(stderr, "tinysh: readonly: too many variables\n");
+        return 1;
+    }
+    char *dup = strdup(name);
+    if (!dup)
+        return 1;
+    g_readonly[g_nreadonly++] = dup;
+    return 0;
+}
+
+static int set_variable(const char *name, const char *value, const char *cmd) {
+    if (is_readonly(name)) {
+        fprintf(stderr, "tinysh: %s: %s: readonly variable\n", cmd, name);
+        return 1;
+    }
+    if (setenv(name, value, 1) != 0) {
+        fprintf(stderr, "tinysh: %s: %s: %s\n", cmd, name, strerror(errno));
+        return 1;
+    }
+    return 0;
 }
 
 static int status_from_wait(int st, int *signaled) {
@@ -369,11 +422,7 @@ static int apply_assignments(const Command *cmd) {
             status = 1;
             continue;
         }
-        if (setenv(name, value, 1) != 0) {
-            fprintf(stderr, "tinysh: setenv: %s: %s\n", name,
-                    strerror(errno));
-            status = 1;
-        }
+        status |= set_variable(name, value, "setenv");
         free(name);
     }
     return status;
@@ -442,36 +491,46 @@ static int builtin_wait(const Command *cmd) {
     return status;
 }
 
-static int builtin_cd(const Command *cmd) {
-    if (cmd->argc > 2) {
-        fprintf(stderr, "tinysh: cd: too many arguments\n");
+#define MAX_DIR_STACK 64
+
+static char *dir_stack[MAX_DIR_STACK];
+static int dir_stack_len = 0;
+
+static void dir_stack_clear(void) {
+    for (int i = 0; i < dir_stack_len; i++)
+        free(dir_stack[i]);
+    dir_stack_len = 0;
+}
+
+static int dir_stack_push(const char *path) {
+    if (dir_stack_len >= MAX_DIR_STACK) {
+        fprintf(stderr, "tinysh: directory stack full\n");
         return 1;
     }
+    char *dup = strdup(path);
+    if (!dup)
+        return 1;
+    dir_stack[dir_stack_len++] = dup;
+    return 0;
+}
 
+static int cd_to(const char *target, int print_target, int physical) {
     char oldcwd[PATH_MAX];
     int have_old = getcwd(oldcwd, sizeof oldcwd) != NULL;
 
-    const char *target;
-    int print_target = 0;
-    if (cmd->argc == 1) {
-        target = getenv("HOME");
-        if (!target) {
-            fprintf(stderr, "tinysh: cd: HOME not set\n");
+    char *resolved = NULL;
+    if (physical) {
+        resolved = realpath(target, NULL);
+        if (!resolved) {
+            fprintf(stderr, "tinysh: cd: %s: %s\n", target, strerror(errno));
             return 1;
         }
-    } else if (strcmp(cmd->argv[1], "-") == 0) {
-        target = getenv("OLDPWD");
-        if (!target) {
-            fprintf(stderr, "tinysh: cd: OLDPWD not set\n");
-            return 1;
-        }
-        print_target = 1;
-    } else {
-        target = cmd->argv[1];
+        target = resolved;
     }
 
     if (chdir(target) != 0) {
         fprintf(stderr, "tinysh: cd: %s: %s\n", target, strerror(errno));
+        free(resolved);
         return 1;
     }
     if (print_target)
@@ -483,16 +542,76 @@ static int builtin_cd(const Command *cmd) {
             setenv("OLDPWD", oldcwd, 1);
         setenv("PWD", newcwd, 1);
     }
+    free(resolved);
     return 0;
 }
 
-static int builtin_pwd(void) {
+static int builtin_cd(const Command *cmd) {
+    int physical = 0;
+    int i = 1;
+    while (i < cmd->argc && cmd->argv[i][0] == '-' && cmd->argv[i][1] != '\0') {
+        const char *opt = cmd->argv[i];
+        if (strcmp(opt, "-P") == 0) physical = 1;
+        else if (strcmp(opt, "-L") == 0) physical = 0;
+        else if (strcmp(opt, "--") == 0) { i++; break; }
+        else {
+            fprintf(stderr, "tinysh: cd: %s: invalid option\n", opt);
+            return 2;
+        }
+        i++;
+    }
+    if (cmd->argc - i > 1) {
+        fprintf(stderr, "tinysh: cd: too many arguments\n");
+        return 1;
+    }
+
+    const char *target;
+    int print_target = 0;
+    if (i == cmd->argc) {
+        target = getenv("HOME");
+        if (!target) {
+            fprintf(stderr, "tinysh: cd: HOME not set\n");
+            return 1;
+        }
+    } else if (strcmp(cmd->argv[i], "-") == 0) {
+        target = getenv("OLDPWD");
+        if (!target) {
+            fprintf(stderr, "tinysh: cd: OLDPWD not set\n");
+            return 1;
+        }
+        print_target = 1;
+    } else {
+        target = cmd->argv[i];
+    }
+    return cd_to(target, print_target, physical);
+}
+
+static int builtin_pwd(const Command *cmd) {
+    int physical = 1;
+    for (int i = 1; i < cmd->argc; i++) {
+        if (strcmp(cmd->argv[i], "-P") == 0) physical = 1;
+        else if (strcmp(cmd->argv[i], "-L") == 0) physical = 0;
+        else {
+            fprintf(stderr, "tinysh: pwd: %s: invalid option\n", cmd->argv[i]);
+            return 2;
+        }
+    }
+    if (!physical) {
+        const char *env_pwd = getenv("PWD");
+        struct stat a, b;
+        if (env_pwd && *env_pwd == '/' &&
+            stat(env_pwd, &a) == 0 && stat(".", &b) == 0 &&
+            a.st_dev == b.st_dev && a.st_ino == b.st_ino) {
+            puts(env_pwd);
+            return 0;
+        }
+    }
     char cwd[PATH_MAX];
     if (!getcwd(cwd, sizeof cwd)) {
         fprintf(stderr, "tinysh: pwd: %s\n", strerror(errno));
         return 1;
     }
-    printf("%s\n", cwd);
+    puts(cwd);
     return 0;
 }
 
@@ -545,19 +664,12 @@ static int builtin_export(const Command *cmd) {
                 status = 1;
                 continue;
             }
-            if (setenv(name, eq + 1, 1) != 0) {
-                fprintf(stderr, "tinysh: export: %s: %s\n", name,
-                        strerror(errno));
-                status = 1;
-            }
+            status |= set_variable(name, eq + 1, "export");
             free(name);
         } else if (valid_name(arg)) {
             const char *v = getenv(arg);
-            if (v && setenv(arg, v, 1) != 0) {
-                fprintf(stderr, "tinysh: export: %s: %s\n", arg,
-                        strerror(errno));
-                status = 1;
-            }
+            if (v)
+                status |= set_variable(arg, v, "export");
         } else {
             fprintf(stderr, "tinysh: export: %s: not a valid identifier\n",
                     arg);
@@ -576,6 +688,12 @@ static int builtin_unset(const Command *cmd) {
             status = 1;
             continue;
         }
+        if (is_readonly(cmd->argv[i])) {
+            fprintf(stderr, "tinysh: unset: %s: readonly variable\n",
+                    cmd->argv[i]);
+            status = 1;
+            continue;
+        }
         if (unsetenv(cmd->argv[i]) != 0) {
             fprintf(stderr, "tinysh: unset: %s: %s\n", cmd->argv[i],
                     strerror(errno));
@@ -583,6 +701,20 @@ static int builtin_unset(const Command *cmd) {
         }
     }
     return status;
+}
+
+static char *default_history_path(void) {
+    const char *p = getenv("TINYSH_HISTORY");
+    if (p && *p)
+        return strdup(p);
+    const char *home = getenv("HOME");
+    if (!home || !*home)
+        home = ".";
+    size_t n = strlen(home) + 20;
+    char *out = malloc(n);
+    if (out)
+        snprintf(out, n, "%s/.tinysh_history", home);
+    return out;
 }
 
 static int builtin_history(const Command *cmd) {
@@ -594,7 +726,25 @@ static int builtin_history(const Command *cmd) {
         line_history_clear();
         return 0;
     }
-    fprintf(stderr, "tinysh: history: usage: history [-c]\n");
+    if (cmd->argc <= 3 &&
+        (strcmp(cmd->argv[1], "-w") == 0 || strcmp(cmd->argv[1], "-r") == 0)) {
+        int write = (strcmp(cmd->argv[1], "-w") == 0);
+        char *owned = NULL;
+        const char *path = (cmd->argc == 3) ? cmd->argv[2] : NULL;
+        if (!path) {
+            owned = default_history_path();
+            path = owned;
+        }
+        if (!path) {
+            fprintf(stderr, "tinysh: history: out of memory\n");
+            return 1;
+        }
+        if (write) line_history_save(path);
+        else line_history_load(path);
+        free(owned);
+        return 0;
+    }
+    fprintf(stderr, "tinysh: history: usage: history [-c | -w [file] | -r [file]]\n");
     return 1;
 }
 
@@ -827,6 +977,7 @@ static int run_source_file(const char *path) {
     char *buf = NULL;
     size_t blen = 0, bcap = 0;
     while ((n = getline(&line, &cap, f)) >= 0) {
+        if (g_return_requested) break;
         size_t need = blen + (size_t)n + 1;
         if (need > bcap) {
             size_t nc = bcap ? bcap * 2 : 256;
@@ -848,12 +999,417 @@ static int run_source_file(const char *path) {
     return status;
 }
 
+int g_return_requested = 0;
+static int g_source_depth = 0;
+static int g_return_value = 0;
+
 static int builtin_source(const Command *cmd) {
     if (cmd->argc < 2) {
         fprintf(stderr, "tinysh: %s: filename argument required\n", cmd->argv[0]);
         return 2;
     }
-    return run_source_file(cmd->argv[1]);
+    g_source_depth++;
+    int st = run_source_file(cmd->argv[1]);
+    g_source_depth--;
+    if (g_return_requested) {
+        st = g_return_value;
+        g_return_requested = 0;
+        g_return_value = 0;
+    }
+    return st;
+}
+
+static int builtin_return(const Command *cmd) {
+    int val = g_last_status;
+    if (cmd->argc > 2) {
+        fprintf(stderr, "tinysh: return: too many arguments\n");
+        return 1;
+    }
+    if (cmd->argc == 2) {
+        char *end = NULL;
+        errno = 0;
+        long v = strtol(cmd->argv[1], &end, 10);
+        if (errno != 0 || !end || *end != '\0' || v < 0 || v > 255) {
+            fprintf(stderr, "tinysh: return: %s: numeric argument required\n", cmd->argv[1]);
+            return 2;
+        }
+        val = (int)v;
+    }
+    if (g_source_depth <= 0) {
+        fprintf(stderr, "tinysh: return: can only `return' from a sourced script\n");
+        return 1;
+    }
+    g_return_requested = 1;
+    g_return_value = val;
+    return val;
+}
+
+static void fmt_jiffies(long ticks, long hz, char *out, size_t n) {
+    snprintf(out, n, "%ldm%ld.%03lds", ticks / (60 * hz), (ticks / hz) % 60,
+             (long)((ticks % hz) * 1000 / hz));
+}
+
+static int builtin_times(void) {
+    long ut = 0, st = 0, cut = 0, cst = 0;
+    long hz = sysconf(_SC_CLK_TCK);
+    if (hz <= 0) hz = 100;
+    FILE *f = fopen("/proc/self/stat", "r");
+    if (f) {
+        char buf[4096];
+        if (fgets(buf, sizeof buf, f)) {
+            char *p = strrchr(buf, ')');
+            if (p) {
+                p++;
+                int field = 3;
+                while (*p) {
+                    while (*p == ' ') p++;
+                    if (!*p) break;
+                    char *e = p;
+                    long v = strtol(p, &e, 10);
+                    if (e == p) { p++; continue; }
+                    if (field == 14) ut = v;
+                    else if (field == 15) st = v;
+                    else if (field == 16) cut = v;
+                    else if (field == 17) cst = v;
+                    p = e;
+                    field++;
+                }
+            }
+        }
+        fclose(f);
+    }
+    char a[64], b[64], c[64], d[64];
+    fmt_jiffies(ut, hz, a, sizeof a);
+    fmt_jiffies(st, hz, b, sizeof b);
+    fmt_jiffies(cut, hz, c, sizeof c);
+    fmt_jiffies(cst, hz, d, sizeof d);
+    printf("%s %s\n%s %s\n", a, b, c, d);
+    return 0;
+}
+
+static void readonly_print(void) {
+    for (int i = 0; i < g_nreadonly; i++) {
+        const char *v = getenv(g_readonly[i]);
+        if (v)
+            printf("readonly %s='%s'\n", g_readonly[i], v);
+        else
+            printf("readonly %s\n", g_readonly[i]);
+    }
+}
+
+static int builtin_readonly(const Command *cmd) {
+    int print = (cmd->argc == 1);
+    int status = 0;
+    for (int i = 1; i < cmd->argc; i++) {
+        const char *arg = cmd->argv[i];
+        if (strcmp(arg, "-p") == 0) {
+            print = 1;
+            continue;
+        }
+        const char *eq = strchr(arg, '=');
+        if (eq) {
+            size_t n = (size_t)(eq - arg);
+            char *name = strndup(arg, n);
+            if (!name || !valid_name(name)) {
+                fprintf(stderr, "tinysh: readonly: %s: not a valid identifier\n", arg);
+                free(name);
+                status = 1;
+                continue;
+            }
+            if (!is_readonly(name))
+                status |= set_variable(name, eq + 1, "readonly");
+            status |= mark_readonly(name);
+            free(name);
+        } else if (valid_name(arg)) {
+            status |= mark_readonly(arg);
+        } else {
+            fprintf(stderr, "tinysh: readonly: %s: not a valid identifier\n", arg);
+            status = 1;
+        }
+    }
+    if (print)
+        readonly_print();
+    return status;
+}
+
+static void dir_stack_print(void) {
+    char cwd[PATH_MAX];
+    const char *top = getcwd(cwd, sizeof cwd) ? cwd : "?";
+    fputs(top, stdout);
+    for (int i = dir_stack_len - 1; i >= 0; i--) {
+        fputc(' ', stdout);
+        fputs(dir_stack[i], stdout);
+    }
+    putchar('\n');
+}
+
+static int builtin_dirs(const Command *cmd) {
+    int clear = 0;
+    for (int i = 1; i < cmd->argc; i++) {
+        if (strcmp(cmd->argv[i], "-c") == 0) clear = 1;
+        else {
+            fprintf(stderr, "tinysh: dirs: usage: dirs [-c]\n");
+            return 2;
+        }
+    }
+    if (clear) {
+        dir_stack_clear();
+        return 0;
+    }
+    dir_stack_print();
+    return 0;
+}
+
+/* Resolve +N / -N stack indices. Returns index into dir_stack, or -1. */
+static int dir_stack_index(const char *s) {
+    if (!s || (*s != '+' && *s != '-'))
+        return -1;
+    char *end = NULL;
+    errno = 0;
+    long n = strtol(s + 1, &end, 10);
+    if (errno != 0 || !end || *end != '\0' || n < 0 || n >= MAX_DIR_STACK)
+        return -1;
+    long idx = (*s == '+') ? n : (dir_stack_len - 1 - n);
+    if (idx < 0 || idx >= dir_stack_len)
+        return -1;
+    return (int)idx;
+}
+
+static int builtin_pushd(const Command *cmd) {
+    int nochdir = 0;
+    int i = 1;
+    while (i < cmd->argc && cmd->argv[i][0] == '-' &&
+           strcmp(cmd->argv[i], "-") != 0) {
+        if (strcmp(cmd->argv[i], "-n") == 0) nochdir = 1;
+        else {
+            fprintf(stderr, "tinysh: pushd: %s: invalid option\n", cmd->argv[i]);
+            return 2;
+        }
+        i++;
+    }
+    if (cmd->argc - i > 1) {
+        fprintf(stderr, "tinysh: pushd: too many arguments\n");
+        return 1;
+    }
+    char cwd[PATH_MAX];
+    if (!getcwd(cwd, sizeof cwd)) {
+        fprintf(stderr, "tinysh: pushd: %s\n", strerror(errno));
+        return 1;
+    }
+
+    if (i == cmd->argc) {
+        if (dir_stack_len < 1) {
+            fprintf(stderr, "tinysh: pushd: no other directory\n");
+            return 1;
+        }
+        char *top = dir_stack[dir_stack_len - 1];
+        dir_stack[dir_stack_len - 1] = strdup(cwd);
+        if (cd_to(top, 0, 0) != 0) {
+            free(dir_stack[dir_stack_len - 1]);
+            dir_stack[dir_stack_len - 1] = top;
+            return 1;
+        }
+        free(top);
+    } else {
+        const char *target = cmd->argv[i];
+        int idx = dir_stack_index(target);
+        if (idx >= 0) {
+            /* Rotate stack so the chosen entry becomes current directory;
+               the previous cwd becomes the new top of the stack. */
+            char *chosen = strdup(dir_stack[idx]);
+            char *saved = strdup(cwd);
+            if (!chosen || !saved) {
+                free(chosen);
+                free(saved);
+                return 1;
+            }
+            if (!nochdir && cd_to(chosen, 0, 0) != 0) {
+                free(chosen);
+                free(saved);
+                return 1;
+            }
+            char *new_stack[MAX_DIR_STACK];
+            int n = 0;
+            for (int k = 0; k < dir_stack_len; k++) {
+                if (k != idx)
+                    new_stack[n++] = dir_stack[k];
+            }
+            new_stack[n++] = saved;
+            memcpy(dir_stack, new_stack, (size_t)n * sizeof dir_stack[0]);
+            dir_stack_len = n;
+            free(chosen);
+            dir_stack_print();
+            return 0;
+        }
+        if (dir_stack_push(cwd) != 0)
+            return 1;
+        if (!nochdir && cd_to(target, 0, 0) != 0) {
+            free(dir_stack[--dir_stack_len]);
+            return 1;
+        }
+    }
+    dir_stack_print();
+    return 0;
+}
+
+static int builtin_popd(const Command *cmd) {
+    int nochdir = 0;
+    int idx = dir_stack_len - 1;
+    for (int i = 1; i < cmd->argc; i++) {
+        const char *arg = cmd->argv[i];
+        if (strcmp(arg, "-n") == 0) nochdir = 1;
+        else if (arg[0] == '+' || arg[0] == '-') {
+            int k = dir_stack_index(arg);
+            if (k < 0) {
+                fprintf(stderr, "tinysh: popd: %s: bad index\n", arg);
+                return 1;
+            }
+            idx = k;
+        } else {
+            fprintf(stderr, "tinysh: popd: %s: invalid argument\n", arg);
+            return 2;
+        }
+    }
+    if (dir_stack_len < 1) {
+        fprintf(stderr, "tinysh: popd: directory stack empty\n");
+        return 1;
+    }
+    char *chosen = dir_stack[idx];
+    memmove(&dir_stack[idx], &dir_stack[idx + 1],
+            (size_t)(dir_stack_len - idx - 1) * sizeof dir_stack[0]);
+    dir_stack_len--;
+
+    int status = 0;
+    if (!nochdir)
+        status = cd_to(chosen, 0, 0);
+    free(chosen);
+    dir_stack_print();
+    return status;
+}
+
+static int builtin_ulimit(const Command *cmd) {
+    static const struct {
+        const char *name;
+        int resource;
+        const char *desc;
+        int scale;
+    } res[] = {
+        { "-c", RLIMIT_CORE,    "core file size",       1024 },
+        { "-d", RLIMIT_DATA,    "data seg size",        1024 },
+        { "-f", RLIMIT_FSIZE,   "file size",            512  },
+        { "-l", RLIMIT_MEMLOCK, "max locked memory",    1024 },
+        { "-m", RLIMIT_RSS,     "max memory size",      1024 },
+        { "-n", RLIMIT_NOFILE,  "open files",           1    },
+        { "-s", RLIMIT_STACK,   "stack size",           1024 },
+        { "-t", RLIMIT_CPU,     "cpu time (seconds)",   1    },
+        { "-u", RLIMIT_NPROC,   "max user processes",   1    },
+        { "-v", RLIMIT_AS,      "virtual memory",       1024 },
+        { NULL, 0, NULL, 0 }
+    };
+
+    int hard = 0, soft = 1;
+    int explicit_hard = 0, explicit_soft = 0;
+    int i = 1;
+    while (i < cmd->argc && cmd->argv[i][0] == '-' && cmd->argv[i][1] != '\0') {
+        if (strcmp(cmd->argv[i], "-H") == 0) {
+            hard = 1; soft = 0; explicit_hard = 1;
+        } else if (strcmp(cmd->argv[i], "-S") == 0) {
+            soft = 1; hard = 0; explicit_soft = 1;
+        } else break;
+        i++;
+    }
+    if (i < cmd->argc && strcmp(cmd->argv[i], "-a") == 0) {
+        if (i + 1 < cmd->argc) {
+            fprintf(stderr, "tinysh: ulimit: -a takes no value\n");
+            return 1;
+        }
+        for (int k = 0; res[k].name; k++) {
+            struct rlimit rl;
+            if (getrlimit(res[k].resource, &rl) != 0)
+                continue;
+            rlim_t v = hard ? rl.rlim_max : rl.rlim_cur;
+            printf("%-22s ", res[k].desc);
+            if (v == RLIM_INFINITY) puts("unlimited");
+            else printf("%llu\n", (unsigned long long)(v / (rlim_t)res[k].scale));
+        }
+        return 0;
+    }
+    const char *opt = NULL;
+    int rindex = -1;
+    if (i < cmd->argc) {
+        opt = cmd->argv[i];
+        for (int k = 0; res[k].name; k++) {
+            if (strcmp(opt, res[k].name) == 0) { rindex = k; break; }
+        }
+        if (rindex < 0) {
+            fprintf(stderr, "tinysh: ulimit: %s: invalid option\n", opt);
+            return 2;
+        }
+        i++;
+    }
+    if (i > cmd->argc) {
+        fprintf(stderr, "tinysh: ulimit: too many arguments\n");
+        return 1;
+    }
+    if (rindex < 0) rindex = 3; /* default: -f file size */
+
+    struct rlimit rl;
+    if (getrlimit(res[rindex].resource, &rl) != 0) {
+        fprintf(stderr, "tinysh: ulimit: %s\n", strerror(errno));
+        return 1;
+    }
+    if (i == cmd->argc) {
+        rlim_t v = hard ? rl.rlim_max : rl.rlim_cur;
+        if (v == RLIM_INFINITY) puts("unlimited");
+        else printf("%llu\n", (unsigned long long)(v / (rlim_t)res[rindex].scale));
+        return 0;
+    }
+
+    rlim_t newval;
+    if (strcmp(cmd->argv[i], "unlimited") == 0) {
+        newval = RLIM_INFINITY;
+    } else {
+        char *end = NULL;
+        errno = 0;
+        unsigned long long u = strtoull(cmd->argv[i], &end, 10);
+        if (errno != 0 || !end || *end != '\0') {
+            fprintf(stderr, "tinysh: ulimit: %s: invalid number\n", cmd->argv[i]);
+            return 1;
+        }
+        if (u > (unsigned long long)(RLIM_INFINITY / (rlim_t)res[rindex].scale))
+            newval = RLIM_INFINITY;
+        else
+            newval = (rlim_t)u * (rlim_t)res[rindex].scale;
+    }
+    if (!explicit_hard && !explicit_soft) {
+        rl.rlim_cur = newval;
+        rl.rlim_max = newval;
+    } else {
+        if (soft) rl.rlim_cur = newval;
+        if (hard) rl.rlim_max = newval;
+    }
+    if (setrlimit(res[rindex].resource, &rl) != 0) {
+        fprintf(stderr, "tinysh: ulimit: %s\n", strerror(errno));
+        return 1;
+    }
+    return 0;
+}
+
+static int builtin_jobs(const Command *cmd) {
+    for (int i = 1; i < cmd->argc; i++) {
+        fprintf(stderr, "tinysh: jobs: %s: invalid option\n", cmd->argv[i]);
+        return 2;
+    }
+    int found = 0;
+    for (int i = 0; i < MAX_BG_JOBS; i++) {
+        BgJob *j = &bg_jobs[i];
+        if (j->state == BG_FREE)
+            continue;
+        found = 1;
+        printf("[%d]  %s  %ld\n", i + 1,
+               j->state == BG_DONE ? "Done" : "Running", (long)j->pid);
+    }
+    return found ? 0 : 1;
 }
 
 static int builtin_eval(const Command *cmd) {
@@ -1029,49 +1585,146 @@ static int builtin_printf(const Command *cmd) {
 
 static int builtin_read(const Command *cmd) {
     char *var = "REPLY";
-    int i = 1;
-    int raw = 0;
-    int prompt = 0;
+    int raw = 0, silent = 0, prompt = 0, have_n = 0, have_t = 0;
+    size_t maxchars = 0;
+    int timeout_ms = -1;
+    char delim = '\n';
     const char *pstr = NULL;
+    int i = 1;
     for (; i < cmd->argc; i++) {
-        if (strcmp(cmd->argv[i], "-r") == 0) raw = 1;
-        else if (strcmp(cmd->argv[i], "-p") == 0 && i + 1 < cmd->argc) { prompt = 1; pstr = cmd->argv[++i]; }
-        else if (cmd->argv[i][0] == '-' && cmd->argv[i][1] != '\0') {
-            /* ignore unknown flags minimally */
-        } else break;
+        const char *a = cmd->argv[i];
+        if (strcmp(a, "-r") == 0) raw = 1;
+        else if (strcmp(a, "-s") == 0) silent = 1;
+        else if (strcmp(a, "-p") == 0 && i + 1 < cmd->argc) {
+            prompt = 1;
+            pstr = cmd->argv[++i];
+        } else if (strcmp(a, "-d") == 0 && i + 1 < cmd->argc) {
+            const char *d = cmd->argv[++i];
+            delim = *d ? *d : '\0';
+        } else if (strcmp(a, "-n") == 0 && i + 1 < cmd->argc) {
+            char *end = NULL;
+            errno = 0;
+            long n = strtol(cmd->argv[++i], &end, 10);
+            if (errno != 0 || !end || *end != '\0' || n < 0) {
+                fprintf(stderr, "tinysh: read: %s: invalid number\n", cmd->argv[i]);
+                return 2;
+            }
+            have_n = 1;
+            maxchars = (size_t)n;
+        } else if (strcmp(a, "-t") == 0 && i + 1 < cmd->argc) {
+            char *end = NULL;
+            errno = 0;
+            double t = strtod(cmd->argv[++i], &end);
+            if (errno != 0 || !end || *end != '\0' || t < 0) {
+                fprintf(stderr, "tinysh: read: %s: invalid timeout\n", cmd->argv[i]);
+                return 2;
+            }
+            double ms = t * 1000.0;
+            if (ms > INT_MAX) ms = INT_MAX;
+            have_t = 1;
+            timeout_ms = (int)ms;
+        } else if (a[0] == '-' && a[1] != '\0') {
+            fprintf(stderr, "tinysh: read: %s: invalid option\n", a);
+            return 2;
+        } else {
+            break;
+        }
     }
-    if (i < cmd->argc) var = cmd->argv[i];
+    if (i < cmd->argc)
+        var = cmd->argv[i];
+    if (i + 1 < cmd->argc) {
+        fprintf(stderr, "tinysh: read: too many arguments\n");
+        return 1;
+    }
     if (!valid_name(var)) {
         fprintf(stderr, "tinysh: read: %s: not a valid identifier\n", var);
+        return 1;
+    }
+    if (is_readonly(var)) {
+        fprintf(stderr, "tinysh: read: %s: readonly variable\n", var);
         return 1;
     }
     if (prompt && pstr) {
         fputs(pstr, stderr);
         fflush(stderr);
     }
+
+    struct termios saved_term;
+    int have_term = 0;
+    if (silent && isatty(STDIN_FILENO)) {
+        if (tcgetattr(STDIN_FILENO, &saved_term) == 0) {
+            struct termios t = saved_term;
+            t.c_lflag &= (tcflag_t)~ECHO;
+            if (tcsetattr(STDIN_FILENO, TCSANOW, &t) == 0)
+                have_term = 1;
+        }
+    }
+
+    struct timespec deadline = {0, 0};
+    if (have_t && clock_gettime(CLOCK_MONOTONIC, &deadline) == 0) {
+        deadline.tv_sec += timeout_ms / 1000;
+        deadline.tv_nsec += (long)(timeout_ms % 1000) * 1000000L;
+        if (deadline.tv_nsec >= 1000000000L) {
+            deadline.tv_sec++;
+            deadline.tv_nsec -= 1000000000L;
+        }
+    }
+
     char buf[8192];
     size_t len = 0;
-    int eof = 0;
-    while (len + 1 < sizeof buf) {
+    int eof = 0, timedout = 0;
+    while (len + 1 < sizeof buf && (!have_n || len < maxchars)) {
+        int wait_ms = -1;
+        if (have_t) {
+            struct timespec now;
+            if (clock_gettime(CLOCK_MONOTONIC, &now) != 0) { timedout = 1; break; }
+            long diff = (deadline.tv_sec - now.tv_sec) * 1000L +
+                        (deadline.tv_nsec - now.tv_nsec) / 1000000L;
+            if (diff <= 0) { timedout = 1; break; }
+            wait_ms = diff > INT_MAX ? INT_MAX : (int)diff;
+        }
+        if (have_t) {
+            struct pollfd pfd = { .fd = STDIN_FILENO, .events = POLLIN };
+            int pr = poll(&pfd, 1, wait_ms);
+            if (pr == 0) { timedout = 1; break; }
+            if (pr < 0) {
+                if (errno == EINTR) continue;
+                eof = 1;
+                break;
+            }
+        }
         char c;
         ssize_t r = read(STDIN_FILENO, &c, 1);
         if (r < 0) {
             if (errno == EINTR) continue;
-            return 1;
+            eof = 1;
+            break;
         }
         if (r == 0) { eof = 1; break; }
-        if (c == '\n') break;
-        if (!raw && c == '\\') {
+        if (c == delim) break;
+        if (!raw && c == '\\' && delim == '\n') {
             char c2;
             ssize_t r2 = read(STDIN_FILENO, &c2, 1);
-            if (r2 > 0 && c2 != '\n') { buf[len++] = c2; continue; }
-            if (r2 == 0) { eof = 1; break; }
-            if (r2 > 0) break; /* backslash-newline continuation ends line */
+            if (r2 > 0 && c2 != '\n') {
+                if (len + 1 < sizeof buf) buf[len++] = c2;
+                continue;
+            }
+            if (r2 == 0) eof = 1;
+            break; /* backslash-newline continuation ends line */
         }
         buf[len++] = c;
     }
+    if (silent && have_term)
+        tcsetattr(STDIN_FILENO, TCSANOW, &saved_term);
+    if (silent)
+        fputc('\n', stderr);
     buf[len] = '\0';
-    if (setenv(var, buf, 1) != 0) return 1;
+
+    int status = set_variable(var, buf, "read");
+    if (status != 0)
+        return status;
+    if (timedout)
+        return 142;
     return eof && len == 0 ? 1 : 0;
 }
 
@@ -1124,19 +1777,79 @@ static int test_eval(char *const argv[], int argc) {
     return argv[0][0] != '\0';
 }
 
+static int test_eval(char *const argv[], int argc);
+
+static int test_eval_expr(char *const argv[], int argc, int *consumed) {
+    if (argc <= 0) { *consumed = 0; return 0; }
+    int neg = 0;
+    int i = 0;
+    while (i < argc && strcmp(argv[i], "!") == 0) { neg ^= 1; i++; }
+    int val = 0;
+    int used = 0;
+    if (i >= argc) { val = 0; used = i; }
+    else if (strcmp(argv[i], "(") == 0) {
+        int depth = 0, j = i;
+        for (; j < argc; j++) {
+            if (strcmp(argv[j], "(") == 0) depth++;
+            else if (strcmp(argv[j], ")") == 0) { depth--; if (depth == 0) break; }
+        }
+        if (j >= argc) { val = 0; used = argc; }
+        else { int inner = 0; val = test_eval_expr(argv + i + 1, j - (i + 1), &inner); used = j + 1; (void)inner; }
+    } else if (i + 2 < argc && (strcmp(argv[i+1], "=")==0 || strcmp(argv[i+1],"==")==0 || strcmp(argv[i+1],"!=")==0 || strcmp(argv[i+1],"-eq")==0 || strcmp(argv[i+1],"-ne")==0 || strcmp(argv[i+1],"-lt")==0 || strcmp(argv[i+1],"-le")==0 || strcmp(argv[i+1],"-gt")==0 || strcmp(argv[i+1],"-ge")==0)) {
+        val = test_eval(argv + i, 3);
+        used = i + 3;
+    } else if (i + 1 < argc && argv[i][0] == '-' && argv[i][1] != '\0' && argv[i][2] == '\0') {
+        val = test_eval(argv + i, 2);
+        used = i + 2;
+    } else {
+        val = argv[i][0] != '\0';
+        used = i + 1;
+    }
+    if (neg) val = !val;
+    *consumed = used;
+    return val;
+}
+
+static int test_eval_full(char *const argv[], int argc) {
+    if (argc == 0) return 0;
+    int pos = 0;
+    int val = 0;
+    int used = 0;
+    val = test_eval_expr(argv, argc, &used);
+    pos = used;
+    while (pos < argc) {
+        if (strcmp(argv[pos], "-a") == 0) {
+            int rhs = 0; int u2 = 0;
+            rhs = test_eval_expr(argv + pos + 1, argc - pos - 1, &u2);
+            val = val && rhs;
+            pos = pos + 1 + u2;
+        } else if (strcmp(argv[pos], "-o") == 0) {
+            int rhs = 0; int u2 = 0;
+            rhs = test_eval_expr(argv + pos + 1, argc - pos - 1, &u2);
+            val = val || rhs;
+            pos = pos + 1 + u2;
+        } else {
+            /* unknown token: treat as value */
+            val = argv[pos][0] != '\0';
+            pos++;
+        }
+    }
+    return val;
+}
+
 static int builtin_test(const Command *cmd) {
     int argc = cmd->argc;
     char *const *argv = cmd->argv;
     int name_is_bracket = (argc > 0 && strcmp(argv[0], "[") == 0);
     if (name_is_bracket) {
         if (argc < 2 || strcmp(argv[argc - 1], "]") != 0) {
-            fprintf(stderr, "tinysh: [: missing ']'\n");
+            fprintf(stderr, "tinysh: [: missing ']'\\n");
             return 2;
         }
         argc--; /* drop ] */
     }
     /* skip command name */
-    return test_eval(argv + 1, argc - 1) ? 0 : 1;
+    return test_eval_full(argv + 1, argc - 1) ? 0 : 1;
 }
 
 static int builtin_umask(const Command *cmd) {
@@ -1204,15 +1917,79 @@ static int builtin_set(const Command *cmd) {
     return status;
 }
 
-static int builtin_help(void) {
+static const struct {
+    const char *name;
+    const char *usage;
+} help_topics[] = {
+    { ":",          ":  (no-op, returns 0)" },
+    { ".",          ". FILE [ARG...]   (execute a script in this shell)" },
+    { "[",          "[ EXPR ]   (alias for test; requires closing ])" },
+    { "alias",      "alias [NAME[=VALUE]...] [--save|--load|--remove NAME]" },
+    { "cd",         "cd [-L|-P] [DIR|-]   (set OLDPWD and PWD)" },
+    { "command",    "command [-v|-V] NAME [ARG...]" },
+    { "dirs",       "dirs [-c]   (show or clear the directory stack)" },
+    { "echo",       "echo [-n] [ARG...]" },
+    { "eval",       "eval [STRING...]   (concatenate and run as commands)" },
+    { "exec",       "exec COMMAND [ARG...]   (replace the shell process)" },
+    { "exit",       "exit [CODE]   (default: last status)" },
+    { "export",     "export [NAME[=VALUE]...]" },
+    { "false",      "false   (return status 1)" },
+    { "help",       "help [BUILTIN]   (show general help or a builtin's usage)" },
+    { "history",    "history [-c | -w [FILE] | -r [FILE]]" },
+    { "jobs",       "jobs   (list tracked background jobs)" },
+    { "popd",       "popd [-n] [+N|-N]   (pop directory stack and chdir)" },
+    { "printf",     "printf FORMAT [ARG...]   (%s %d %i %u %c %%- \\n \\t \\0nnn)" },
+    { "pushd",      "pushd [-n] [DIR|+N|-N]   (push directory stack and chdir)" },
+    { "pwd",        "pwd [-L|-P]" },
+    { "read",       "read [-r] [-s] [-p PROMPT] [-d DELIM] [-n N] [-t SEC] [VAR]" },
+    { "readonly",   "readonly [-p] [NAME[=VALUE]...]   (cannot be changed or unset)" },
+    { "return",     "return [CODE]   (return from a sourced script)" },
+    { "set",        "set [-e|+e] [-u|+u] [-x|+x]" },
+    { "source",     "source FILE [ARG...]   (same as .)" },
+    { "test",       "test EXPR   (-z -n -e -f -d -r -w -x -s -L -p -S -b -c, = != -eq -ne -lt -le -gt -ge, ! -a -o ( ))" },
+    { "times",      "times   (shell and child CPU times from /proc)" },
+    { "true",       "true   (return status 0)" },
+    { "type",       "type NAME..." },
+    { "ulimit",     "ulimit [-H|-S] [-a|-c|-d|-f|-l|-m|-n|-s|-t|-u|-v] [N|unlimited]" },
+    { "umask",      "umask [-S] [OCTAL]" },
+    { "unalias",    "unalias NAME..." },
+    { "unset",      "unset NAME..." },
+    { "wait",       "wait [PID...]   (wait for background jobs)" },
+    { NULL, NULL }
+};
+
+static int builtin_help(const Command *cmd) {
+    if (cmd->argc > 1) {
+        for (int i = 1; i < cmd->argc; i++) {
+            const char *name = cmd->argv[i];
+            int found = 0;
+            for (int k = 0; help_topics[k].name; k++) {
+                if (strcmp(help_topics[k].name, name) == 0) {
+                    printf("%s\n", help_topics[k].usage);
+                    found = 1;
+                    break;
+                }
+            }
+            if (!found) {
+                fprintf(stderr, "tinysh: help: no help for '%s'\n", name);
+                return 1;
+            }
+        }
+        return 0;
+    }
     puts("tinysh - a small bash-flavoured shell");
     puts("");
     puts("Usage:   tinysh [-c command] [script]");
     puts("Syntax:  cmd arg... | cmd... > file 2>&1 &  ;  &&  ||");
     puts("         'single' \"double\" quotes, \\ escapes, $VAR, ${VAR}, $?, $$, $!, ~");
     puts("         $(command) substitution, < > >> 2> 2>> 2>&1 &>, globbing * ? []");
-    puts("Builtins: : . [ cd pwd exit export unset history help wait type alias unalias");
-    puts("          echo printf read test eval exec source command umask set true false");
+    puts("Builtins:");
+    for (int i = 0; g_builtin_names[i]; i++) {
+        if (i % 8 == 0) fputs("  ", stdout);
+        printf("%-10s", g_builtin_names[i]);
+        if (i % 8 == 7 || !g_builtin_names[i + 1]) putchar('\n');
+    }
+    puts("Run 'help NAME' for usage of a builtin.");
     puts("Aliases: alias NAME='cmd', alias --save|--load|--remove NAME");
     puts("         file: $TINYSH_ALIASES or ~/.tinysh_aliases (auto-loaded in REPL)");
     puts("Assignments: NAME=value, export NAME=value, unset NAME");
@@ -1235,7 +2012,7 @@ int run_builtin(const Command *cmd) {
     if (strcmp(name, "cd") == 0)
         return builtin_cd(cmd);
     if (strcmp(name, "pwd") == 0)
-        return builtin_pwd();
+        return builtin_pwd(cmd);
     if (strcmp(name, "exit") == 0)
         return builtin_exit(cmd);
     if (strcmp(name, "export") == 0)
@@ -1245,7 +2022,7 @@ int run_builtin(const Command *cmd) {
     if (strcmp(name, "history") == 0)
         return builtin_history(cmd);
     if (strcmp(name, "help") == 0)
-        return builtin_help();
+        return builtin_help(cmd);
     if (strcmp(name, "wait") == 0)
         return builtin_wait(cmd);
     if (strcmp(name, "type") == 0)
@@ -1274,6 +2051,22 @@ int run_builtin(const Command *cmd) {
         return builtin_set(cmd);
     if (strcmp(name, "umask") == 0)
         return builtin_umask(cmd);
+    if (strcmp(name, "times") == 0)
+        return builtin_times();
+    if (strcmp(name, "readonly") == 0)
+        return builtin_readonly(cmd);
+    if (strcmp(name, "return") == 0)
+        return builtin_return(cmd);
+    if (strcmp(name, "pushd") == 0)
+        return builtin_pushd(cmd);
+    if (strcmp(name, "popd") == 0)
+        return builtin_popd(cmd);
+    if (strcmp(name, "dirs") == 0)
+        return builtin_dirs(cmd);
+    if (strcmp(name, "ulimit") == 0)
+        return builtin_ulimit(cmd);
+    if (strcmp(name, "jobs") == 0)
+        return builtin_jobs(cmd);
     return 127;
 }
 

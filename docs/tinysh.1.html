@@ -76,6 +76,7 @@
 <a href="#BUILTINS">BUILTINS</a><br>
 <a href="#PROMPT">PROMPT</a><br>
 <a href="#LINE EDITING">LINE EDITING</a><br>
+<a href="#INSTALLATION">INSTALLATION</a><br>
 <a href="#FILES">FILES</a><br>
 <a href="#ENVIRONMENT">ENVIRONMENT</a><br>
 <a href="#EXIT STATUS">EXIT STATUS</a><br>
@@ -180,13 +181,14 @@ and globbed.</p>
 
 <p style="margin-left:6%; margin-top: 1em">Supported
 expansions are <b>$VAR</b>, <b>${VAR}</b>, <b>$?</b>,
-<b>$$</b>, <b>$!</b>, <b>˜</b>, and <b>˜user</b>.
-Command substitution <b>$(command)</b> runs <i>command</i> in a
+<b>$$</b>, <b>$!</b>, <b>˜</b>, and <b>˜user</b>. Command
+substitution <b>$(command)</b> runs <i>command</i> in a
 subshell and substitutes its standard output with trailing
-newlines removed. Nested substitutions are supported. Unquoted
-results are split on whitespace; quoting preserves embedded
-newlines. Globbing supports <b>*</b>, <b>?</b>, and <b>[]</b>. Comments begin
-with <b>#</b> and run to the end of the line.</p>
+newlines removed. Nested substitutions are supported.
+Unquoted results are split on whitespace; quoting preserves
+embedded newlines. Globbing supports <b>*</b>, <b>?</b>, and
+<b>[]</b>. Comments begin with <b>#</b> and run to the end
+of the line.</p>
 
 <p style="margin-left:6%; margin-top: 1em">Redirections are
 <b>&lt;</b>, <b>&gt;</b>, <b>&gt;&gt;</b>, <b>2&gt;</b>,
@@ -206,28 +208,41 @@ supported; export the variable first.</p>
 </h2>
 
 
-<p style="margin-left:6%; margin-top: 1em"><b>cd [ dir
-]</b></p>
+<p style="margin-left:6%; margin-top: 1em">Run <b>help</b>
+for the full list, or <b>help</b> <i>name</i> for a
+builtin&rsquo;s usage. <b><br>
+cd</b> <i>[-L|-P] [dir|-]</i></p>
 
 <p style="margin-left:15%;">Change directory. <b>cd -</b>
-returns to the previous directory.</p>
+returns to <b>$OLDPWD</b>; <b>-P</b> resolves symbolic
+links. Updates <b>PWD</b> and <b>OLDPWD</b>.</p>
 
-<table width="100%" border="0" rules="none" frame="void"
-       cellspacing="0" cellpadding="0">
-<tr valign="top" align="left">
-<td width="6%"></td>
-<td width="4%">
+<p style="margin-left:6%;"><b>pwd</b> <i>[-L|-P]</i></p>
 
+<p style="margin-left:15%;">Print the current directory.
+With <b>-L</b>, use <b>$PWD</b> when it still refers to the
+current directory.</p>
 
-<p><b>pwd</b></p></td>
-<td width="5%"></td>
-<td width="35%">
+<p style="margin-left:6%;"><b>pushd</b> <i>[-n]
+[dir|+N|-N]</i></p>
 
+<p style="margin-left:15%;">Save the current directory on
+the stack and change to <i>dir</i> (or rotate the stack with
+<b>+N</b> <i>/</i> <b>-N</b><i>).</i> With <b>-n</b>, only
+modify the stack. Prints the directory stack.</p>
 
-<p>Print the current directory.</p></td>
-<td width="50%">
-</td></tr>
-</table>
+<p style="margin-left:6%;"><b>popd</b> <i>[-n]
+[+N|-N]</i></p>
+
+<p style="margin-left:15%;">Remove an entry from the
+directory stack and change to the new top. With <b>-n</b>,
+do not change directory. Prints the directory stack.</p>
+
+<p style="margin-left:6%;"><b>dirs</b> <i>[-c]</i></p>
+
+<p style="margin-left:15%;">Print the current directory
+followed by the stack, or clear the stack with
+<b>-c</b>.</p>
 
 <p style="margin-left:6%;"><b>exit</b>
 <i>[</i><b>status</b><i>]</i></p>
@@ -241,15 +256,31 @@ returns to the previous directory.</p>
 <p style="margin-left:15%;">Set exported variables, or
 print the environment with no arguments.</p>
 
+<p style="margin-left:6%;"><b>readonly</b> <i>[-p]
+[</i><b>name=value</b><i>...]</i></p>
+
+<p style="margin-left:15%;">Mark variables so they cannot
+be reassigned or unset. With no arguments or <b>-p</b>,
+print all readonly variables.</p>
+
 <p style="margin-left:6%;"><b>unset name</b><i>...</i></p>
 
-<p style="margin-left:15%;">Remove variables.</p>
+<p style="margin-left:15%;">Remove variables (readonly
+variables cannot be unset).</p>
 
-<p style="margin-left:6%;"><b>history</b>
-<i>[</i><b>-c</b><i>]</i></p>
+<p style="margin-left:6%;"><b>history</b> <i>[-c | -w
+[file] | -r [file]]</i></p>
 
-<p style="margin-left:15%;">Print the history list, or
-clear it with <b>-c</b>.</p>
+<p style="margin-left:15%;">Print the history list, clear
+it with <b>-c</b>, save it with <b>-w</b>, or load it with
+<b>-r</b>. Without a file argument, use
+<b>$TINYSH_HISTORY</b> or <b>˜/.tinysh_history</b>.</p>
+
+<p style="margin-left:6%;"><b>help</b>
+<i>[</i><b>builtin</b><i>...]</i></p>
+
+<p style="margin-left:15%;">Print a syntax summary, or
+usage lines for the named builtins.</p>
 
 <table width="100%" border="0" rules="none" frame="void"
        cellspacing="0" cellpadding="0">
@@ -258,41 +289,175 @@ clear it with <b>-c</b>.</p>
 <td width="5%">
 
 
-<p><b>help</b></p></td>
+<p><b>jobs</b></p></td>
 <td width="4%"></td>
-<td width="36%">
+<td width="64%">
 
 
-<p>Print a short syntax summary.</p></td>
-<td width="49%">
+<p>List tracked background jobs and their process IDs.</p></td>
+<td width="21%">
 </td></tr>
 </table>
 
-<p style="margin-left:6%;"><b>wait [ pid ...]</b></p>
+<p style="margin-left:6%;"><b>wait</b>
+<i>[</i><b>pid</b><i>...]</i></p>
 
 <p style="margin-left:15%;">Wait for background jobs and
 return their status.</p>
 
-<p style="margin-left:6%; margin-top: 1em"><b>type</b>
-<i>name ...</i></p>
+<p style="margin-left:6%;"><b>type name</b><i>...</i></p>
 
 <p style="margin-left:15%;">Report whether each name is a
 builtin or an executable found in <b>PATH</b>.</p>
 
-<p style="margin-left:6%; margin-top: 1em"><b>alias</b></p>
+<p style="margin-left:6%;"><b>command</b> <i>[-v|-V]</i>
+<b>name</b> <i>[</i><b>arg</b><i>...]&quot;</i></p>
 
-<p style="margin-left:15%;">With no arguments, list all aliases. With
-<i>NAME</i> only, print that alias. With <i>NAME=VALUE</i> define or replace
-an alias.</p>
+<p style="margin-left:15%;">Run <i>name</i> bypassing
+aliases, or describe/resolve it with <b>-v</b> or
+<b>-V</b>.</p>
 
-<p style="margin-left:15%;"><b>--save</b> writes all aliases to the alias
-file. <b>--load</b> reloads them. <b>--remove NAME</b> (or <b>-d NAME</b>)
-removes an alias.</p>
+<table width="100%" border="0" rules="none" frame="void"
+       cellspacing="0" cellpadding="0">
+<tr valign="top" align="left">
+<td width="6%"></td>
+<td width="7%">
 
-<p style="margin-left:6%; margin-top: 1em"><b>unalias</b>
-<i>name ...</i></p>
+
+<p><b>alias</b></p></td>
+<td width="2%"></td>
+<td width="85%">
+
+
+<p>With no arguments, list all aliases. With <i>NAME</i>
+only, print that alias. With <i>NAME=VALUE</i> define or
+replace an alias.</p></td></tr>
+</table>
+
+<p style="margin-left:15%;"><b>--save</b></p>
+
+<p style="margin-left:24%;">Write all aliases to the alias
+file.</p>
+
+<p style="margin-left:15%;"><b>--load</b></p>
+
+<p style="margin-left:24%;">Load aliases from the alias
+file.</p>
+
+<p style="margin-left:15%;"><b>--remove</b> <i>NAME</i></p>
+
+<p style="margin-left:24%;">Remove an alias.</p>
+
+<p style="margin-left:15%;"><b>-d</b> <i>NAME</i></p>
+
+<p style="margin-left:24%;">Same as <b>--remove</b>.</p>
+
+<p style="margin-left:6%;"><b>unalias
+name</b><i>...</i></p>
 
 <p style="margin-left:15%;">Remove aliases.</p>
+
+<p style="margin-left:6%;"><b>echo</b> <i>[-n]
+[</i><b>arg</b><i>...]</i></p>
+
+<p style="margin-left:15%;">Print arguments separated by
+spaces, with a trailing newline unless <b>-n</b> is
+given.</p>
+
+<p style="margin-left:6%;"><b>printf</b> <i>format
+[</i><b>arg</b><i>...]&quot;</i></p>
+
+<p style="margin-left:15%;">Format and print arguments.
+Supports <b>%s</b>, <b>%d</b>, <b>%i</b>, <b>%u</b>,
+<b>%c</b>, <b>%%</b>, escape sequences such as <b>\n</b> and
+<b>\t ,</b> and octal <b>\0nnn .</b></p>
+
+<p style="margin-left:6%;"><b>read</b> <i>[-r] [-s] [-p
+prompt] [-d delim] [-n n] [-t sec]
+[</i><b>var</b><i>]</i></p>
+
+<p style="margin-left:15%;">Read a line into <b>REPLY</b>
+or <i>var</i>. <b>-r</b> keeps backslashes literal,
+<b>-s</b> hides input, <b>-p</b> writes a prompt to stderr,
+<b>-d</b> sets the delimiter (default newline), <b>-n</b>
+limits the number of characters, and <b>-t</b> sets a
+timeout in seconds (returns 142 on timeout).</p>
+
+<p style="margin-left:6%;"><b>test</b> <i>expr</i> <b>/
+[</b> <i>expr</i> <b>]</b></p>
+
+<p style="margin-left:15%;">Evaluate a condition. Supports
+<b>-z</b>, <b>-n</b>, <b>-e</b>, <b>-f</b>, <b>-d</b>,
+<b>-r</b>, <b>-w</b>, <b>-x</b>, <b>-s</b>, <b>-L</b>,
+<b>-h</b>, <b>-p</b>, <b>-S</b>, <b>-b</b>, <b>-c</b>,
+string comparisons <b>=</b>, <b>==</b>, <b>!=</b>, integer
+comparisons <b>-eq</b>, <b>-ne</b>, <b>-lt</b>, <b>-le</b>,
+<b>-gt</b>, <b>-ge</b>, and the operators <b>!</b>,
+<b>-a</b>, <b>-o</b>, and parentheses.</p>
+
+<p style="margin-left:6%;"><b>eval</b>
+<i>[</i><b>string</b><i>...]&quot;</i></p>
+
+<p style="margin-left:15%;">Concatenate arguments and run
+them as shell commands.</p>
+
+<p style="margin-left:6%;"><b>exec</b> <i>command
+[</i><b>arg</b><i>...]&quot;</i></p>
+
+<p style="margin-left:15%;">Replace the shell process with
+<i>command</i>.</p>
+
+<p style="margin-left:6%;"><b>source file</b>
+<i>[</i><b>arg</b><i>...]&quot;</i> <b>/ .</b>
+<i>file</i></p>
+
+<p style="margin-left:15%;">Read and execute commands from
+<i>file</i> in the current shell. <b>return</b> may be used
+to exit early from a sourced script.</p>
+
+<p style="margin-left:6%;"><b>set</b> <i>[-e|+e] [-u|+u]
+[-x|+x]</i></p>
+
+<p style="margin-left:15%;">Toggle error-exit,
+unset-variable, and command-tracing options, or print the
+environment with no arguments.</p>
+
+<p style="margin-left:6%;"><b>umask</b> <i>[-S]
+[</i><b>octal]&quot;</b></p>
+
+<p style="margin-left:15%;">Display or set the file mode
+creation mask. <b>-S</b> prints a symbolic mode.</p>
+
+<p style="margin-left:6%;"><b>ulimit</b> <i>[-H|-S]
+[-a|-c|-d|-f|-l|-m|-n|-s|-t|-u|-v]
+[</i><b>N</b><i>|unlimited]</i></p>
+
+<p style="margin-left:15%;">Display or set process resource
+limits. With <b>-a</b> display all supported limits.</p>
+
+<table width="100%" border="0" rules="none" frame="void"
+       cellspacing="0" cellpadding="0">
+<tr valign="top" align="left">
+<td width="6%"></td>
+<td width="7%">
+
+
+<p><b>times</b></p></td>
+<td width="2%"></td>
+<td width="75%">
+
+
+<p>Print shell and child CPU times (read from
+<b>/proc/self/stat</b>).</p> </td>
+<td width="10%">
+</td></tr>
+</table>
+
+<p style="margin-left:6%;"><b>return</b>
+<i>[</i><b>status]&quot;</b></p>
+
+<p style="margin-left:15%;">Return from a sourced script
+with <i>status</i> or the last command&rsquo;s status.</p>
 
 <table width="100%" border="0" rules="none" frame="void"
        cellspacing="0" cellpadding="0">
@@ -303,11 +468,11 @@ removes an alias.</p>
 
 <p><b>true</b></p></td>
 <td width="2%"></td>
-<td width="19%">
+<td width="34%">
 
 
 <p>Return success.</p></td>
-<td width="66%">
+<td width="51%">
 </td></tr>
 <tr valign="top" align="left">
 <td width="6%"></td>
@@ -316,11 +481,24 @@ removes an alias.</p>
 
 <p style="margin-top: 1em"><b>false</b></p></td>
 <td width="2%"></td>
-<td width="19%">
+<td width="34%">
 
 
 <p style="margin-top: 1em">Return failure.</p></td>
-<td width="66%">
+<td width="51%">
+</td></tr>
+<tr valign="top" align="left">
+<td width="6%"></td>
+<td width="7%">
+
+
+<p style="margin-top: 1em"><b>:</b></p></td>
+<td width="2%"></td>
+<td width="34%">
+
+
+<p style="margin-top: 1em">Do nothing; return success.</p></td>
+<td width="51%">
 </td></tr>
 </table>
 
@@ -332,12 +510,12 @@ removes an alias.</p>
 <p style="margin-left:6%; margin-top: 1em">The primary
 prompt is taken from <b>PS1</b>. The default is a coloured
 <b>\w \$</b> prompt. The continuation prompt is taken from
-<b>PS2</b> (default: <b>&gt; </b>) and is shown for
-<b>\</b> line continuations. Supported escapes are
-<b>\w</b>, <b>\W</b>, <b>\u</b>, <b>\h</b>, <b>\H</b>,
-<b>\$</b>, <b>\n</b>, <b>\t</b>, <b>\d</b>, <b>\!</b>,
-<b>\s</b>, <b>\e</b>, octal escapes such as <b>\033</b>, and
-the non-printing markers <b>\[</b> and <b>\]</b>.</p>
+<b>PS2</b> (default: <b>&gt;</b> ) and is shown for <b>\</b>
+line continuations. Supported escapes are <b>\w</b>,
+<b>\W</b>, <b>\u</b>, <b>\h</b>, <b>\H</b>, <b>\$</b>,
+<b>\n</b>, <b>\t</b>, <b>\d</b>, <b>\!</b>, <b>\s</b>,
+<b>\e</b>, octal escapes such as <b>\033</b>, and the
+non-printing markers <b>\[</b> and <b>\]</b>.</p>
 
 <p style="margin-left:6%; margin-top: 1em">Set
 <b>NO_COLOR</b> to disable the coloured default prompt,
@@ -367,17 +545,19 @@ byte-oriented.</p>
 <a name="INSTALLATION"></a>
 </h2>
 
-<p style="margin-left:6%; margin-top: 1em">Build from source with
-<b>./configure</b> followed by <b>make</b>; see the README for install targets.
-On Arch Linux, the included <b>PKGBUILD</b> builds the <b>v0.5</b> release
-tarball with pinned SHA-256, SHA-512, BLAKE2b, and BLAKE3 checksums:</p>
 
-<pre style="margin-left:6%;">
-makepkg -si
-</pre>
+<p style="margin-left:6%; margin-top: 1em">Build from
+source with <b>./configure</b> followed by <b>make</b>; see
+the README for the install targets. On Arch Linux, the
+included <b>PKGBUILD</b> builds the <b>v0.5</b> release
+tarball with pinned SHA-256, SHA-512, BLAKE2b, and BLAKE3
+checksums:</p>
 
-<p style="margin-left:6%;">The packaging files are maintained on the
-<b>makepkg</b> branch of the repository.</p>
+<p style="margin-left:6%; margin-top: 1em">makepkg -si</p>
+
+<p style="margin-left:6%; margin-top: 1em">The packaging
+files are maintained on the <b>makepkg</b> branch of the
+repository.</p>
 
 <h2>FILES
 <a name="FILES"></a>
@@ -390,10 +570,10 @@ makepkg -si
 <p style="margin-left:15%;">Default history file. It is
 loaded at startup and saved on exit.</p>
 
-<p style="margin-left:6%; margin-top: 1em"><i>˜/.tinysh_aliases</i></p>
+<p style="margin-left:6%;"><i>˜/.tinysh_aliases</i></p>
 
-<p style="margin-left:15%;">Default alias file, loaded at interactive
-startup. Written by <b>alias --save</b>.</p>
+<p style="margin-left:15%;">Default alias file, loaded at
+interactive startup. Written by <b>alias --save</b>.</p>
 
 <h2>ENVIRONMENT
 <a name="ENVIRONMENT"></a>
@@ -448,7 +628,8 @@ build completion candidates.</p></td></tr>
 <td width="85%">
 
 
-<p style="margin-top: 1em">Continuation prompt string used for <b>\</b> line continuations.</p></td></tr>
+<p style="margin-top: 1em">Continuation prompt string used
+for <b>\</b> line continuations.</p></td></tr>
 <tr valign="top" align="left">
 <td width="6%"></td>
 <td width="5%">
@@ -500,22 +681,20 @@ cannot be executed returns 126.</p>
 
 
 <p style="margin-left:6%; margin-top: 1em">This is
-intentionally not full bash. It has no job control
-(<b>Ctrl-Z</b>, <b>fg</b>, <b>bg</b>, <b>jobs</b>); no
-arithmetic
-<b>$((...))</b>, arrays, functions, <b>source</b>,
-here-documents, or history expansion (<b>!!</b>, <b>!$</b>);
-no positional parameters (<b>$1</b>, <b>$@</b>) or
-parameter-expansion operators such as
-<b>${VAR:-default}</b>.</p>
+intentionally not full bash. It has no interactive job
+control (<b>Ctrl-Z</b>, <b>fg</b>, <b>bg</b>); arithmetic
+<b>$((...))</b>, arrays, functions, here-documents, or
+history expansion (<b>!!</b>, <b>!$</b>); no positional
+parameters (<b>$1</b>, <b>$@</b>) or parameter-expansion
+operators such as <b>${VAR:-default}</b>.</p>
 
 <p style="margin-left:6%; margin-top: 1em">Interactive
-input supports <b>\</b> line continuation. The follow-up
-prompt uses <b>PS2</b> (default: <b>&gt; </b>). Scripts and
-<b>-c</b> strings may also span lines and use backslash
-continuations. <b>IFS</b> is fixed to whitespace. Tab
-completion inserts names literally, so names containing
-spaces may need to be quoted manually.</p>
+input supports <b>\</b> line continuations; the follow-up
+prompt is taken from <b>PS2</b>. Scripts and <b>-c</b>
+strings may span lines and use backslash continuations.
+<b>IFS</b> is fixed to whitespace. Tab completion inserts
+names literally, so names containing spaces may need to be
+quoted manually.</p>
 
 <h2>SEE ALSO
 <a name="SEE ALSO"></a>

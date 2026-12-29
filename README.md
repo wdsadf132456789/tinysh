@@ -157,10 +157,27 @@ echo hi 2>&1 | wc -l
 
 **Builtins**
 
-`cd` (including `cd -`), `pwd`, `exit`, `export`, `unset`, `history`,
-`help`, `wait`, `type`, `alias`, `unalias`, `echo`, `printf`, `read`,
-`test`/`[`, `eval`, `exec`, `source`/`.`, `command`, `umask`, `set`,
-`true`, `false`, `:`.
+`:`, `.`, `[`, `alias`, `cd`, `command`, `dirs`, `echo`, `eval`, `exec`,
+`exit`, `export`, `false`, `help`, `history`, `jobs`, `popd`, `printf`,
+`pushd`, `pwd`, `read`, `readonly`, `return`, `set`, `source`, `test`,
+`times`, `true`, `type`, `ulimit`, `umask`, `unalias`, `unset`, `wait`.
+
+Run `help` for the full list, or `help NAME` for a builtin's usage.
+
+- `cd [-L|-P] [DIR|-]` and `pwd [-L|-P]`; `cd -` returns to `$OLDPWD`.
+- `pushd [-n] [DIR|+N|-N]`, `popd [-n] [+N|-N]`, and `dirs [-c]` manage a
+  directory stack.
+- `history [-c | -w [FILE] | -r [FILE]]` prints, clears, saves, or loads
+  history (default: `$TINYSH_HISTORY` or `~/.tinysh_history`).
+- `read [-r] [-s] [-p PROMPT] [-d DELIM] [-n N] [-t SEC] [VAR]` reads into
+  `REPLY` or `VAR`; `-t` returns 142 on timeout.
+- `test`/`[` supports file/string tests, numeric and string comparisons,
+  `!`, `-a`, `-o`, and parentheses.
+- `set` toggles `-e`/`+e`, `-u`/`+u`, and `-x`/`+x`.
+- `readonly` marks variables that cannot be reassigned or unset.
+- `return [CODE]` exits a sourced script; `times` prints CPU times;
+  `ulimit` gets/sets resource limits; `jobs` lists background jobs.
+- `help [BUILTIN]` prints general syntax or per-builtin usage.
 
 `alias NAME='command'` defines a simple command alias; `alias` lists them,
 `alias NAME` shows one, and `unalias NAME` removes it. `alias --save` writes
@@ -171,7 +188,7 @@ auto-load the alias file at startup. Aliases expand at command positions
 
 `NAME=value` and `NAME=value OTHER=value` set exported variables. Command
 prefix assignments such as `FOO=bar cmd` are not supported; use
-`export FOO=bar` first.
+`export FOO=bar` first (or `readonly NAME=value` to lock a variable).
 
 **Prompt (`PS1`, `PS2`)**
 
@@ -192,12 +209,12 @@ autosuggestions.
 
 This is intentionally not full bash:
 
-- No job control: `Ctrl-Z`, `fg`, `bg`, `jobs` are not implemented. Background
-  jobs are placed in their own process group so terminal signals do not hit
-  them, but `wait` is the only way to collect them (`%1`-style job specs are
-  not supported).
-- No arithmetic `$((...))`, arrays, functions, `source`, here-documents, or
-  history expansion (`!!`, `!$`).
+- No interactive job control: `Ctrl-Z`, `fg`, and `bg` are not implemented.
+  Background jobs are placed in their own process group so terminal signals
+  do not hit them; `jobs` lists them and `wait` collects their statuses
+  (`%1`-style job specs are not supported).
+- No arithmetic `$((...))`, arrays, functions, here-documents, or history
+  expansion (`!!`, `!$`).
 - `alias`/`unalias` provide simple command aliases (no loop detection beyond
   a 32-pass expansion limit).
 - Command substitution `$(command)` runs `command` in a subshell and inserts

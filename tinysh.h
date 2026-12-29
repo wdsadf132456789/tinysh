@@ -49,8 +49,10 @@ typedef struct {
 
 extern int g_last_status;
 extern int g_exit_requested;
+extern int g_return_requested;
 extern int g_interactive;
 extern long g_last_bg_pid;
+extern const char *const g_builtin_names[];
 
 void parse_init(ParseState *ps, const char *line);
 int parse_next(ParseState *ps, Pipeline *out); /* 1 = pipeline, 0 = end, -1 = error */

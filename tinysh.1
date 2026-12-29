@@ -1,4 +1,4 @@
-.TH TINYSH 1 "2026-12-12" "tinysh 0.5" "User Commands"
+.TH TINYSH 1 "2026-12-29" "tinysh 0.5" "User Commands"
 .SH NAME
 tinysh \- small fish-flavoured, bash-like shell
 .SH SYNOPSIS
@@ -110,14 +110,48 @@ are also accepted.  A command prefix assignment such as
 .B "FOO=bar cmd"
 is not supported; export the variable first.
 .SH BUILTINS
+Run
+.B help
+for the full list, or
+.BI "help " name
+for a builtin's usage.
 .TP
-.B cd " [" dir "]"
+.BI cd " [\-L|\-P] [dir|\-]"
 Change directory.
 .B cd \-
-returns to the previous directory.
+returns to
+.BR $OLDPWD ;
+.B \-P
+resolves symbolic links.  Updates
+.B PWD
+and
+.BR OLDPWD .
 .TP
-.B pwd
-Print the current directory.
+.BI pwd " [\-L|\-P]"
+Print the current directory.  With
+.BR \-L ,
+use
+.B $PWD
+when it still refers to the current directory.
+.TP
+.BI pushd " [\-n] [dir|+N|\-N]"
+Save the current directory on the stack and change to
+.I dir
+(or rotate the stack with
+.BI +N " / " \-N ).
+With
+.BR \-n ,
+only modify the stack.  Prints the directory stack.
+.TP
+.BI popd " [\-n] [+N|\-N]"
+Remove an entry from the directory stack and change to the new top.
+With
+.BR \-n ,
+do not change directory.  Prints the directory stack.
+.TP
+.BI dirs " [\-c]"
+Print the current directory followed by the stack, or clear the stack with
+.BR \-c .
 .TP
 .BI exit " [" status ]
 Exit the shell with
@@ -127,22 +161,46 @@ or the last command's status.
 .BI export " [" name=value ...]
 Set exported variables, or print the environment with no arguments.
 .TP
+.BI readonly " [\-p] [" name=value ...]
+Mark variables so they cannot be reassigned or unset.  With no arguments or
+.BR \-p ,
+print all readonly variables.
+.TP
 .BI unset " " name ...
-Remove variables.
+Remove variables (readonly variables cannot be unset).
 .TP
-.BI history " [" \-c ]
-Print the history list, or clear it with
-.BR \-c .
+.BI history " [\-c | \-w [file] | \-r [file]]"
+Print the history list, clear it with
+.BR \-c ,
+save it with
+.BR \-w ,
+or load it with
+.BR \-r .
+Without a file argument, use
+.B $TINYSH_HISTORY
+or
+.BR ~/.tinysh_history .
 .TP
-.B help
-Print a short syntax summary.
+.BI help " [" builtin ...]
+Print a syntax summary, or usage lines for the named builtins.
 .TP
-.B wait " [" pid ...]
+.BI jobs
+List tracked background jobs and their process IDs.
+.TP
+.BI wait " [" pid ...]
 Wait for background jobs and return their status.
 .TP
 .BI type " " name ...
 Report whether each name is a builtin or an executable found in
 .BR PATH .
+.TP
+.BI command " [\-v|\-V] " name " [" arg ...]"
+Run
+.I name
+bypassing aliases, or describe/resolve it with
+.B \-v
+or
+.BR \-V .
 .TP
 .B alias
 With no arguments, list all aliases.  With
@@ -169,11 +227,123 @@ Same as
 .BI unalias " " name ...
 Remove aliases.
 .TP
+.BI echo " [\-n] [" arg ...]
+Print arguments separated by spaces, with a trailing newline unless
+.B \-n
+is given.
+.TP
+.BI printf " format [" arg ...]"
+Format and print arguments.  Supports
+.BR %s ,
+.BR %d ,
+.BR %i ,
+.BR %u ,
+.BR %c ,
+.BR %% ,
+escape sequences such as
+.B \en
+and
+.B \et ,
+and octal
+.B \e0nnn .
+.TP
+.BI read " [\-r] [\-s] [\-p prompt] [\-d delim] [\-n n] [\-t sec] [" var "]"
+Read a line into
+.B REPLY
+or
+.IR var .
+.B \-r
+keeps backslashes literal,
+.B \-s
+hides input,
+.B \-p
+writes a prompt to stderr,
+.B \-d
+sets the delimiter (default newline),
+.B \-n
+limits the number of characters, and
+.B \-t
+sets a timeout in seconds (returns 142 on timeout).
+.TP
+.BI test " expr" " / [ " expr " ]"
+Evaluate a condition.  Supports
+.BR \-z ,
+.BR \-n ,
+.BR \-e ,
+.BR \-f ,
+.BR \-d ,
+.BR \-r ,
+.BR \-w ,
+.BR \-x ,
+.BR \-s ,
+.BR \-L ,
+.BR \-h ,
+.BR \-p ,
+.BR \-S ,
+.BR \-b ,
+.BR \-c ,
+string comparisons
+.BR = ,
+.BR == ,
+.BR != ,
+integer comparisons
+.BR \-eq ,
+.BR \-ne ,
+.BR \-lt ,
+.BR \-le ,
+.BR \-gt ,
+.BR \-ge ,
+and the operators
+.BR ! ,
+.BR \-a ,
+.BR \-o ,
+and parentheses.
+.TP
+.BI eval " [" string ...]"
+Concatenate arguments and run them as shell commands.
+.TP
+.BI exec " command [" arg ...]"
+Replace the shell process with
+.IR command .
+.TP
+.BI "source file" " [" arg ...]" " / . " "file"
+Read and execute commands from
+.I file
+in the current shell.
+.B return
+may be used to exit early from a sourced script.
+.TP
+.BI set " [\-e|+e] [\-u|+u] [\-x|+x]"
+Toggle error-exit, unset-variable, and command-tracing options, or print the
+environment with no arguments.
+.TP
+.BI umask " [\-S] [" octal]"
+Display or set the file mode creation mask.
+.B \-S
+prints a symbolic mode.
+.TP
+.BI ulimit " [\-H|\-S] [\-a|\-c|\-d|\-f|\-l|\-m|\-n|\-s|\-t|\-u|\-v] [" N "|unlimited]"
+Display or set process resource limits.  With
+.B \-a
+display all supported limits.
+.TP
+.B times
+Print shell and child CPU times (read from
+.BR /proc/self/stat ).
+.TP
+.BI return " [" status]"
+Return from a sourced script with
+.I status
+or the last command's status.
+.TP
 .B true
 Return success.
 .TP
 .B false
 Return failure.
+.TP
+.B :
+Do nothing; return success.
 .SH PROMPT
 The primary prompt is taken from
 .BR PS1 .
@@ -302,16 +472,13 @@ The exit status is the status of the last command run.  A syntax error returns
 builtin returns the requested status.  Command-not-found returns 127, and a
 command that cannot be executed returns 126.
 .SH LIMITS
-This is intentionally not full bash.  It has no job control
+This is intentionally not full bash.  It has no interactive job control
 .RB ( Ctrl-Z ,
 .BR fg ,
-.BR bg ,
-.BR jobs );
+.BR bg );
 arithmetic
 .BR $((...)) ,
-arrays, functions,
-.BR source ,
-here-documents, or history expansion
+arrays, functions, here-documents, or history expansion
 .RB ( !! ,
 .BR !$ );
 no positional parameters
