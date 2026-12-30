@@ -474,6 +474,9 @@ Default history file.  It is loaded at startup and saved on exit.
 .I ~/.tinysh_aliases
 Default alias file, loaded at interactive startup.  Written by
 .BR "alias --save" .
+Only
+.B alias NAME=VALUE
+lines are accepted; other lines are reported and skipped, not executed.
 .SH ENVIRONMENT
 .TP
 .B HOME

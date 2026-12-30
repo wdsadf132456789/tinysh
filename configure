@@ -64,6 +64,8 @@ if grep -q 'builtin_alias' exec.c 2>/dev/null; then
 \t@test "$$(./tinysh -c 'alias hi="echo hi"; unalias hi; hi' 2>&1)" != "hello" || { echo "check failed: unalias"; exit 1; }
 \t@af=$$(mktemp); TINYSH_ALIASES=$$af ./tinysh -c 'alias hi="echo hi"; alias --save' && test -s $$af && grep -q hi $$af && rm -f $$af || { echo "check failed: alias --save"; exit 1; }
 \t@test -z "$$(./tinysh -c 'alias hi="echo hi"; alias --remove hi; alias')" || { echo "check failed: alias --remove"; exit 1; }
+\t@af=$$(mktemp); printf "alias hi='echo hi'\n" > $$af; test "$$(TINYSH_ALIASES=$$af ./tinysh -c 'alias --load; hi')" = "hi" && rm -f $$af || { echo "check failed: alias --load"; exit 1; }
+\t@af=$$(mktemp); mf=$$(mktemp); rm -f $$mf; printf 'touch %s\n' $$mf > $$af; TINYSH_ALIASES=$$af ./tinysh -c 'alias --load' >/dev/null 2>&1; test ! -e $$mf && rm -f $$af || { echo "check failed: alias --load rejects commands"; exit 1; }
 EOF
 fi
 if grep -q 'builtin_pushd' exec.c 2>/dev/null; then

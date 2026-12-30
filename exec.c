@@ -858,6 +858,99 @@ int alias_save(void) {
     return status;
 }
 
+/* Parse one alias value: '...' and "..." quoting with backslash escapes,
+ * or a bare value that runs to the end of the line. */
+static char *alias_parse_value(const char *v, int *ok) {
+    *ok = 0;
+    if (*v != '\'' && *v != '"') {
+        size_t n = strlen(v);
+        while (n && isspace((unsigned char)v[n - 1]))
+            n--;
+        char *out = strndup(v, n);
+        if (out)
+            *ok = 1;
+        return out;
+    }
+    char *out = malloc(strlen(v) + 1);
+    if (!out)
+        return NULL;
+    size_t len = 0;
+    const char *q = v;
+    while (*q) {
+        if (*q == '\'') {
+            q++;
+            while (*q && *q != '\'')
+                out[len++] = *q++;
+            if (*q != '\'') {
+                free(out);
+                return NULL;
+            }
+            q++;
+        } else if (*q == '"') {
+            q++;
+            while (*q && *q != '"') {
+                if (*q == '\\' && (q[1] == '"' || q[1] == '\\'))
+                    q++;
+                out[len++] = *q++;
+            }
+            if (*q != '"') {
+                free(out);
+                return NULL;
+            }
+            q++;
+        } else if (*q == '\\' && q[1]) {
+            q++;
+            out[len++] = *q++;
+        } else if (isspace((unsigned char)*q)) {
+            q++;
+        } else {
+            free(out);
+            return NULL;
+        }
+    }
+    out[len] = '\0';
+    *ok = 1;
+    return out;
+}
+
+/* Load one line of an alias file.  Only "alias NAME=VALUE" is accepted;
+ * other shell code is rejected and never executed. */
+static int alias_load_line(const char *path, int lineno, const char *line) {
+    const char *p = line;
+    while (*p && isspace((unsigned char)*p))
+        p++;
+    if (strncmp(p, "alias", 5) != 0 ||
+        (p[5] != '\0' && !isspace((unsigned char)p[5]))) {
+        fprintf(stderr, "tinysh: alias: %s:%d: only alias definitions are allowed\n",
+                path, lineno);
+        return 1;
+    }
+    p += 5;
+    while (*p && isspace((unsigned char)*p))
+        p++;
+    const char *eq = strchr(p, '=');
+    if (!eq || eq == p) {
+        fprintf(stderr, "tinysh: alias: %s:%d: expected alias NAME=VALUE\n",
+                path, lineno);
+        return 1;
+    }
+    char *name = strndup(p, (size_t)(eq - p));
+    if (!name)
+        return 1;
+    int ok = 0;
+    char *value = alias_parse_value(eq + 1, &ok);
+    int status = 0;
+    if (!ok) {
+        fprintf(stderr, "tinysh: alias: %s:%d: invalid alias value\n", path, lineno);
+        status = 1;
+    } else {
+        status = alias_define(name, value);
+    }
+    free(value);
+    free(name);
+    return status;
+}
+
 int alias_load(void) {
     char *path = alias_file_path();
     if (!path)
@@ -869,7 +962,9 @@ int alias_load(void) {
     }
     char line[8192];
     int status = 0;
+    int lineno = 0;
     while (fgets(line, sizeof line, f)) {
+        lineno++;
         size_t n = strlen(line);
         while (n && (line[n - 1] == '\n' || line[n - 1] == '\r'))
             line[--n] = '\0';
@@ -878,7 +973,7 @@ int alias_load(void) {
             p++;
         if (!*p || *p == '#')
             continue;
-        status |= run_commands(p, 0);
+        status |= alias_load_line(path, lineno, p);
     }
     fclose(f);
     free(path);

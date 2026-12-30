@@ -214,8 +214,10 @@ Run `help` for the full list, or `help NAME` for a builtin's usage.
 `alias NAME` shows one, and `unalias NAME` removes it. `alias --save` writes
 them to `$TINYSH_ALIASES` (or `~/.tinysh_aliases`), `alias --load` reloads
 them, and `alias --remove NAME` (or `-d`) removes one. Interactive shells
-auto-load the alias file at startup. Aliases expand at command positions
-(not in arguments) and may reference other aliases.
+auto-load the alias file at startup. The alias file accepts only
+`alias NAME=VALUE` lines; any other line is reported and skipped, not run.
+Aliases expand at command positions (not in arguments) and may reference
+other aliases.
 
 `NAME=value` and `NAME=value OTHER=value` set exported variables. Command
 prefix assignments such as `FOO=bar cmd` are not supported; use
