@@ -8,6 +8,17 @@ src/
 pkg/
 .dist-tmp/
 /Makefile
+
+# packaging build output
+dist/
+*.deb
+*.rpm
+*.exe
+packaging/deb/.stage/
+packaging/rpm/.rpmbuild/
+packaging/windows/.build/
+packaging/windows/dist/
+packaging/windows/payload/tinysh.exe
 boot/boot.o
 boot/BOOTX64.EFI
 boot/BOOTX64.EFI.signed

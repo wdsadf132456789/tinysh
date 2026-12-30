@@ -1,0 +1,15 @@
+#!/usr/bin/make -f
+# Self-contained Debian rules file (does not require debhelper).
+
+.PHONY: clean build binary
+
+clean:
+	rm -rf packaging/deb/.stage debian/files
+	rm -f tinysh tinysh.o parser.o exec.o line.o
+
+build:
+	./configure --prefix=/usr
+	$(MAKE) tinysh
+
+binary: build
+	sh packaging/deb/build-deb.sh ..

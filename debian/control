@@ -1,0 +1,16 @@
+Source: tinysh
+Section: shells
+Priority: optional
+Maintainer: tinysh contributors <wdsadf132456789@users.noreply.github.com>
+Build-Depends: gcc, make
+Standards-Version: 4.6.2
+Rules-Requires-Root: no
+Homepage: https://github.com/wdsadf132456789/tinysh
+
+Package: tinysh
+Architecture: any
+Depends: libc6
+Description: small fish-flavoured, bash-like shell
+ tinysh is a small, dependency-free interactive and scripting shell.
+ It provides the everyday bash features (quoting, variables, pipelines,
+ redirections, command lists, globbing) with a fish-style line editor.

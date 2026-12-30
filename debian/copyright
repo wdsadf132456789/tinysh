@@ -1,0 +1,18 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: tinysh
+Upstream-Contact: wdsadf132456789 <sebastiankropkdlowski23@gmail.com>
+Source: https://github.com/wdsadf132456789/tinysh
+
+Files: *
+Copyright: 2026 wdsadf132456789 <sebastiankropkdlowski23@gmail.com>
+License: tinysh-1.0
+ Permission is granted to use, copy, modify, merge, publish, distribute,
+ and redistribute the Software, including modified versions, provided the
+ conditions in the tinysh License 1.0 are met: keep this notice and license,
+ do not sell the Software, keep derivative works under the same license, and
+ mark changed versions.  The Software is provided "AS IS", without warranty
+ of any kind.
+ .
+ The full terms are in the LICENSE file installed at
+ /usr/share/doc/tinysh/LICENSE and at
+ https://github.com/wdsadf132456789/tinysh/blob/main/LICENSE

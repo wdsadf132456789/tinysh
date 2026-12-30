@@ -107,6 +107,34 @@ For a local checkout without makepkg:
 sudo make install
 ```
 
+## Debian and RPM packages
+
+```sh
+make deb      # dist/tinysh_0.5-1_<arch>.deb (needs dpkg-deb)
+make rpm      # dist/tinysh-0.5-1.<arch>.rpm (needs rpmbuild)
+```
+
+`debian/` also works with `dpkg-buildpackage -us -uc -b`. The RPM spec is
+`packaging/rpm/tinysh.spec`. Both register `/usr/bin/tinysh` in `/etc/shells`
+on install and remove it on uninstall.
+
+## Windows setup (.exe)
+
+The Windows installer is a Python (tkinter) setup wizard. It does a global
+install for all users: copies `tinysh.exe` to `C:\Program Files\tinysh`, adds
+the folder to the system PATH, creates Start Menu shortcuts, and adds an
+entry in Apps & features with an uninstaller. Build it on Windows with
+PyInstaller:
+
+```sh
+python -m pip install pyinstaller
+# put the Windows build of tinysh at packaging\windows\payload\tinysh.exe
+python packaging\windows\build_exe.py   # -> packaging\windows\dist\tinysh-setup.exe
+```
+
+See `packaging/windows/README.md`. The repo has no native Windows build of
+the shell yet; the wizard needs `tinysh.exe` in the payload.
+
 ## Run
 
 ```sh
@@ -283,5 +311,7 @@ open-source license.
 | `.SRCINFO` | Arch metadata mirroring `PKGBUILD` |
 | `tinysh.install` | pacman hook for `/etc/shells` registration |
 | `tinysh.1` | man page |
+| `debian/` | Debian/Ubuntu packaging (`.deb`) |
+| `packaging/` | Debian, RPM, and Windows setup build files |
 | `docs/` | HTML man page site published with GitHub Pages |
 | `LICENSE` | custom tinysh license text |

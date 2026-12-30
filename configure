@@ -212,6 +212,15 @@ dist:
 \trm -rf .dist-tmp && mkdir -p .dist-tmp/tinysh-\$(VERSION) && cp \$(DIST_FILES) .dist-tmp/tinysh-\$(VERSION)/
 \ttar -C .dist-tmp -czf tinysh-\$(VERSION).tar.gz tinysh-\$(VERSION) && rm -rf .dist-tmp
 
+deb: tinysh
+\tsh packaging/deb/build-deb.sh dist
+
+rpm:
+\tsh packaging/rpm/build-rpm.sh dist
+
+win-setup:
+\tsh packaging/windows/build-exe.sh
+
 help:
 \t@echo "tinysh build targets:"
 \t@echo "  ./configure       generate Makefile"
@@ -224,6 +233,9 @@ help:
 \t@echo "  make update       check git, pull/rebuild if needed, reinstall existing installs"
 \t@echo "  make update-local check git, pull/rebuild if needed, install to ~/.local/tinysh"
 \t@echo "  make dist         source tarball"
+\t@echo "  make deb          build .deb package (dist/)"
+\t@echo "  make rpm          build .rpm package (dist/, needs rpmbuild)"
+\t@echo "  make win-setup    build tinysh-setup.exe (Windows)"
 \t@echo "  make clean"
 
 clean:
@@ -232,7 +244,7 @@ clean:
 distclean: clean
 \trm -f Makefile
 
-.PHONY: all clean distclean check debug fast help install install-local install-opt install-all update update-local dist
+.PHONY: all clean distclean check debug fast help install install-local install-opt install-all update update-local dist deb rpm win-setup
 MAKE
 
 # The quoted heredoc keeps backslash-t literal; convert all \t to real tabs.
